@@ -1,105 +1,114 @@
-# Jumble Word Game 🔤
+# Jumbled
 
-A modern, full-featured web game where players unscramble jumbled anagrams. Built with a **React 18 + Vite** frontend, a **Node.js + Express** backend, and a real-time **Dictionary API** engine providing unlimited vocabulary, authentic definitions, and grammatical category hints.
+A modern, full-featured word scramble web game where players unscramble jumbled anagrams. Built with a **React 19 + Vite** frontend, a **Node.js + Express** backend, and a real-time **Dictionary API** engine providing unlimited vocabulary, authentic definitions, and grammatical category hints.
 
 ---
 
-## 🌟 Key Features
+## Key Features
 
-### 📖 Dynamic Dictionary API Engine
+### Interface & Layout
+- **Three-Zone Game Workspace:**
+  - **Collapsible Left Mode Menu:** Select game modes, timer presets, word counts, difficulty levels, and Hardcore rules from a compact left sidebar that collapses into a slim status rail on demand.
+  - **Centered Play Stage:** Features the multicolor `J U M B L E D` tile emblem title, ready-to-play lobby card, live scoreboard, scrambled letter tiles, dynamically scaled answer boxes, and round summary cards.
+  - **Right-Side Hints Panel:** Positions all four hint controls and revealed clue cards beside the puzzle on desktop so players can view clues without scrolling.
+- **Tactile Controls & Theme:** Styled on a `#fff5fc` background with `#048604` primary actions, paired with complementary Plum, Teal, Marigold, and Coral accents, including a full-sized **Quit Mode** button.
+- **Native `<dialog>` Overlays:** Accessible Pause/Quit confirmation (which pauses active countdown clocks) and Word Tries Breakdown modals with keyboard `Esc` dismissal and scroll containment.
+
+### Dynamic Dictionary API Engine
 - **Infinite Vocabulary:** Dynamic real-time queries to the **Datamuse API** and **Free Dictionary API** (`dictionaryapi.dev`).
-- **Authentic Definitions & Categories:** Real dictionary definitions and grammatical categories (e.g. `Noun • Science & Discovery`, `Adjective • Art & Culture`) are generated dynamically for hints.
+- **Authentic Definitions & Categories:** Real dictionary definitions and grammatical categories (e.g., `Noun • Science & Discovery`, `Adjective • Art & Culture`) are fetched and enriched dynamically for hints.
+- **Self-Reference Sanitization:** Definitions are filtered and sanitized so target words, inflections, stems, and compounds are never leaked in definition clues.
 - **Smart Difficulty Calibration:**
   - **Easy:** 4–6 letters (common everyday words).
   - **Medium:** 7–8 letters.
   - **Hard:** 9–12 letters.
   - **Random:** Randomized difficulty per word with difficulty badges and point multipliers.
 - **Fisher-Yates Jumble Algorithm:** Generates randomized anagrams and guarantees the scrambled letters never match the solution.
-- **Zero-Latency In-Memory Pool:** Pre-warms word pools in the background so words load instantaneously ($< 5\text{ ms}$). Includes an offline seed bank for 100% offline resilience.
+- **Zero-Latency In-Memory Pool:** Pre-warms word pools in the background so words load instantaneously ($< 5\text{ ms}$), backed by a 53-word offline seed bank.
 
 ---
 
-### 🎮 Game Modes
+### Game Modes
 
 | Mode | Rules & Mechanics |
 | :--- | :--- |
-| **Timed** | Countdown gameplay with selectable sub-modes: **Speed (20s)**, **Blitz (10s)**, presets (**15s**, **30s**, **45s**, **60s**), or **Custom (5–300s)**. Includes speed bonuses ($\ge 50\%$ time remaining), streak tracking, word count goals, and green letter assistance on Easy & Medium difficulties. |
-| **Casual** | Relaxed, untimed gameplay with no streak tracking. Wordle-style letter-position feedback (correct letters turn green in place on all difficulties). |
-| **Endless** | Play continuously without word limits. Choose between **Untimed**, **1 Minute**, **2 Minutes**, or **Custom Time**. Each correct word adds $+5\text{s}$; each skip subtracts $-5\text{s}$. |
+| **Timed** | Countdown gameplay with selectable sub-modes: **Speed (20s)**, **Blitz (10s)**, **30s**, **60s**, or **Custom (5–300s)**. Includes speed bonuses ($\ge 50\%$ time remaining), per-submode streak tracking, configurable word goals (3–100 words), and green letter assistance on Easy and Medium difficulties. |
+| **Casual** | Relaxed, untimed gameplay with no streak tracking. Wordle-style letter-position feedback (correct letters turn green in place across all difficulties). |
+| **Endless** | Play continuously without word limits. Choose between **Untimed**, **1 Min**, **2 Mins**, or **Custom (10–600s)**. In timed Endless runs, each solved word adds `+5s` and each skip subtracts `-5s`. |
 
 ---
 
-### Hardcore Difficulty Setting
+### Hardcore Modifier
 
-Hardcore is a high-stakes challenge modifier available for **all modes except Casual** (Timed and Endless):
+Hardcore is an optional high-stakes rule set available for **Timed** and **Endless** modes:
 
-- **Toggle Control:** Accessible directly in the Difficulty bar for non-casual modes (`Hardcore ON/OFF`).
-- **Strict Skip Quota:** Limited to only **3 skips** for the entire run.
-- **Run-Scoped Hint Inventory:** Hints do **not** refresh each word. Instead, players are given a strict inventory for the entire run:
+- **Toggle Control:** Accessible directly in the left mode menu (`Hardcore Rules` switch).
+- **Strict Skip Quota:** Limited to **3 skips** for the entire run.
+- **Run-Scoped Hint Inventory:** Hints do **not** refresh each word. Players receive a fixed inventory for the entire run:
   - **Category Hint:** 1 use per run.
   - **Definition Hint:** 1 use per run.
   - **1st Letter Hint:** 1 use per run.
-  - **Reveal Letter Hint:** 1 use per run on Easy/Medium difficulty, 2 uses per run on Hard difficulty.
-- **No Letter-Position Assistance:** Green check mark feedback is disabled across all difficulties when Hardcore is active.
-- **Score Multiplier:** Earn $+5$ bonus points for every successfully solved word in Hardcore mode.
+  - **Reveal Letter Hint:** 1 use per run on Easy/Medium/Random difficulty, or 2 uses per run on Hard difficulty.
+- **No Letter-Position Assistance:** Green letter-position checks are disabled across all difficulties when Hardcore is active.
+- **Score Bonus:** Earn `+5` bonus points for every word solved while Hardcore is active.
 
 ---
 
-### 🟩 Green Check Mark (Letter Assistance)
+### Green Check Mark (Letter Assistance)
 
-- **Casual Mode:** Enabled on all difficulties (Easy, Medium, Hard).
-- **Timed Mode (Speed, Blitz & Custom):** Enabled on **Easy** and **Medium** difficulties; disabled on **Hard** difficulty.
-- **Hardcore Setting:** Disabled on all difficulties to preserve the pure jumble challenge.
+- **Casual Mode:** Enabled on all difficulties (Easy, Medium, Hard, Random).
+- **Timed Mode (Speed, Blitz, Presets & Custom):** Enabled on **Easy** and **Medium** difficulties; disabled on **Hard** difficulty.
+- **Hardcore Modifier:** Disabled on all difficulties to preserve the pure jumble challenge.
 
 ---
 
-### 💡 Hints System
+### Hints System
 
-1. **Category Hint:** Displays the part of speech and topic context (e.g., `Noun • Animals & Wildlife`).
-2. **Definition Hint:** Displays an authentic dictionary definition.
-3. **1st Letter Hint:** Reveals, places, and locks the starting letter into the first box for the current word.
-4. **✨ Reveal Letter Hint:** Automatically answers and firmly locks a randomly selected unrevealed or incorrect letter directly into its box.
-   - **Letter Locking & Release:** Once revealed, the letter cannot be deleted, backspaced, or overwritten (`readOnly` and `.box-locked`) for the active word. All locks automatically release when the word is passed (solved), skipped, or failed (timeout).
-   - **Standard Rules (Non-Hardcore):** Up to **2 uses per word**.
-   - **Hardcore Rules:** Strict run-scoped inventory (1 use per run on Easy/Medium difficulty, 2 uses per run on Hard difficulty).
+1. **Category:** Displays the part of speech and topic context (e.g., `Noun • Animals & Wildlife`).
+2. **Definition:** Displays a sanitized dictionary definition without revealing the answer word.
+3. **1st Letter:** Reveals, places, and locks the starting letter into the first box (index 0) for the active word.
+4. **Reveal Letter:** Reveals and locks a randomly selected unrevealed or incorrect non-first letter (never overlapping with the 1st Letter box).
+   - **Letter Locking & Release:** Revealed letters are locked in place (`readOnly` and `.box-locked`) so they cannot be deleted, backspaced, or overwritten during the active word. All locks automatically release when the word is solved, skipped, or timed out.
+   - **Standard Play (Non-Hardcore):** Up to **2 Reveal Letter uses per word**.
+   - **Hardcore Play:** Run-scoped inventory (1 use on Easy/Medium/Random difficulty; 2 uses on Hard difficulty).
 
 ---
 
 ### Performance & Tries Tracking
 
-- **Attempt Tracking:** Records every submitted attempt on each word.
+- **Attempt Tracking:** Records every submitted attempt per word.
 - **Round Accuracy:** Calculates solve accuracy based on $\frac{\text{Correct Solves}}{\text{Total Tries}} \times 100\%$.
-- **Word Tries Breakdown Modal:** An interactive pop-out modal accessible from the round summary showing:
+- **Word Tries Breakdown Dialog:** Interactive modal accessible from the round summary displaying:
   - Word index and answer in uppercase.
   - Difficulty badge.
-  - Number of tries taken with a star (⭐) for first-try solves.
-  - Status tag (`✓ Solved`, `⤼ Skipped`, or `⏱ Time Up`).
-  - Summary stats: Total Words, Total Tries, Average Tries per Word, and Accuracy %.
+  - Number of tries taken (with a star icon for first-try solves).
+  - Outcome status (`Solved`, `Skipped`, or `Time Up`).
+  - Summary footer: Total Words, Total Tries, Average Tries per Word, and Accuracy %.
 
 ---
 
-### ⌨️ Controls & Accessibility
-- **Pause & Quit Modal:** Safely pauses active countdown clocks when confirming to quit a run, resuming smoothly if canceled.
-- **Wordle-style Navigation:** Automatic focus progression, backspace letter deletion, arrow keys, paste support, and global typing listener.
-- **Custom Words Goal:** Adjustable target word count (3 to 100 words) for non-endless modes.
+### Controls & Accessibility
+- **Pause & Quit Dialog:** Safely pauses active countdown clocks when confirming to quit a run, resuming smoothly if canceled.
+- **Wordle-Style Keyboard Navigation:** Auto-advancing focus, end-of-word backspace deletion across unlocked boxes, left/right arrow navigation, paste support, and a global typing listener.
+- **Custom Goals & Timers:** Adjustable target word count (3–100 words) and custom countdown durations.
 
 ---
 
-## 🛠️ Project Structure
+## Project Structure
 
-```
+```text
 Jumble-Word-Game-main/
-├── client/                     # Frontend (React + Vite)
+├── client/                     # Frontend (React 19 + Vite)
 │   ├── src/
 │   │   ├── App.jsx             # Main game logic, state, and UI components
-│   │   ├── index.css           # Responsive styles, themes, animations, modals
+│   │   ├── index.css           # Layered CSS design system, responsive grid, modals
 │   │   └── main.jsx            # React root entry point
 │   ├── index.html              # HTML shell
 │   ├── package.json            # Client dependencies & scripts
 │   └── vite.config.js          # Vite build configuration & API proxy
 ├── server/                     # Backend (Node.js + Express)
 │   ├── index.js                # Express API server & routes
-│   ├── words.js                # Dictionary API client, caching & jumble engine
+│   ├── words.js                # Dictionary API client, sanitization, caching & jumble engine
 │   └── package.json            # Server dependencies & scripts
 ├── package.json                # Root package for workspace orchestration
 └── README.md                   # Project documentation
@@ -107,7 +116,7 @@ Jumble-Word-Game-main/
 
 ---
 
-## 🚀 Getting Started
+## Getting Started
 
 ### Prerequisites
 - **Node.js** (v18 or higher recommended)
@@ -124,7 +133,7 @@ npm run install:all
 
 ### Running the Application
 
-To run both backend server and frontend client concurrently:
+To run both the backend server and frontend client concurrently:
 ```bash
 npm run dev
 ```
@@ -149,11 +158,11 @@ To create an optimized production build of the frontend:
 ```bash
 npm run build:client
 ```
-The Express backend is configured to automatically serve the static build files from `client/dist` when accessed directly at `http://localhost:5001`.
+The Express backend automatically serves the static build files from `client/dist` when accessed directly at `http://localhost:5001`.
 
 ---
 
-## 🔌 API Endpoints
+## API Endpoints
 
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
@@ -166,9 +175,9 @@ The Express backend is configured to automatically serve the static build files 
 
 ---
 
-## 📜 Technical Highlights & Architecture
+## Technical Highlights & Architecture
 
 - **Dictionary API Pipeline:** Combines **Datamuse API** (for frequency-scored, topic-categorized vocabulary queries) with the **Free Dictionary API** (for Wiktionary definition enrichment).
-- **Graceful Fallback:** Includes a 50+ word seed dictionary ensuring instant cold start ($<5\text{ ms}$) and uninterrupted gameplay even during network dropouts or offline environments.
-- **Oxlint & Vite Validated:** Fast, error-free builds and modern ES module imports.
-- **Responsive Design:** Optimized for both mobile devices and desktop screens.
+- **Graceful Fallback:** Includes a 53-word seed dictionary ensuring instant cold start ($<5\text{ ms}$) and uninterrupted gameplay during network dropouts or offline environments.
+- **Oxlint & Vite Validated:** Fast, clean builds using modern ES modules and CSS cascade layers.
+- **Responsive Design:** Adapts cleanly across wide desktops (three-column layout), tablets, and mobile screens.
