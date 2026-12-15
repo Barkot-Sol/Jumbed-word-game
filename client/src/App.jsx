@@ -1,10 +1,155 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback, useId } from 'react';
 
 const MODE_CONFIG = {
-  timed: { label: 'Timed', duration: 20, isTimed: true },
-  casual: { label: 'Casual', duration: null },
-  endless: { label: 'Endless', duration: null, isEndless: true }
+  timed: {
+    label: 'Timed',
+    desc: 'Beat the clock per word with speed & streak bonuses',
+    duration: 20,
+    isTimed: true
+  },
+  casual: {
+    label: 'Casual',
+    desc: 'Relaxed untimed play with Wordle-style letter checks',
+    duration: null
+  },
+  endless: {
+    label: 'Endless',
+    desc: 'Nonstop run (+5s per solve, -5s per skip)',
+    duration: null,
+    isEndless: true
+  }
 };
+
+function SvgIcon({ children, size = 16, className = '' }) {
+  return (
+    <svg
+      aria-hidden="true"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      {children}
+    </svg>
+  );
+}
+
+const IconBulb = ({ size = 15 }) => (
+  <SvgIcon size={size}>
+    <path d="M9 18h6" />
+    <path d="M10 22h4" />
+    <path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14" />
+  </SvgIcon>
+);
+
+const IconBook = ({ size = 15 }) => (
+  <SvgIcon size={size}>
+    <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+  </SvgIcon>
+);
+
+const IconFirstLetter = ({ size = 15 }) => (
+  <SvgIcon size={size}>
+    <path d="M4 20h16" />
+    <path d="m6 16 6-12 6 12" />
+    <path d="M8 12h8" />
+  </SvgIcon>
+);
+
+const IconSparkle = ({ size = 15 }) => (
+  <SvgIcon size={size}>
+    <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z" />
+  </SvgIcon>
+);
+
+const IconCheck = ({ size = 14 }) => (
+  <SvgIcon size={size}>
+    <path d="M20 6 9 17l-5-5" />
+  </SvgIcon>
+);
+
+const IconClose = ({ size = 18 }) => (
+  <SvgIcon size={size}>
+    <path d="M18 6 6 18" />
+    <path d="m6 6 12 12" />
+  </SvgIcon>
+);
+
+const IconClock = ({ size = 14 }) => (
+  <SvgIcon size={size}>
+    <circle cx="12" cy="12" r="10" />
+    <polyline points="12 6 12 12 16 14" />
+  </SvgIcon>
+);
+
+const IconSkip = ({ size = 14 }) => (
+  <SvgIcon size={size}>
+    <polygon points="5 4 15 12 5 20 5 4" />
+    <line x1="19" x2="19" y1="5" y2="19" />
+  </SvgIcon>
+);
+
+const IconStar = ({ size = 13 }) => (
+  <svg
+    aria-hidden="true"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="currentColor"
+    stroke="currentColor"
+    strokeWidth="1.5"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+  </svg>
+);
+
+const IconShield = ({ size = 15 }) => (
+  <SvgIcon size={size}>
+    <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+  </SvgIcon>
+);
+
+const IconChart = ({ size = 15 }) => (
+  <SvgIcon size={size}>
+    <path d="M3 3v18h18" />
+    <path d="M18 17V9" />
+    <path d="M13 17V5" />
+    <path d="M8 17v-3" />
+  </SvgIcon>
+);
+
+const IconPanelToggle = ({ collapsed, size = 18 }) => (
+  <SvgIcon size={size}>
+    <rect width="18" height="18" x="3" y="3" rx="2" />
+    <path d="M9 3v18" />
+    {collapsed ? <path d="m14 9 3 3-3 3" /> : <path d="m16 15-3-3 3-3" />}
+  </SvgIcon>
+);
+
+const IconLogOut = ({ size = 16 }) => (
+  <SvgIcon size={size}>
+    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+    <polyline points="16 17 21 12 16 7" />
+    <line x1="21" x2="9" y1="12" y2="12" />
+  </SvgIcon>
+);
+
+const HERO_TILES = [
+  { char: 'J', tone: 'emerald' },
+  { char: 'U', tone: 'plum' },
+  { char: 'M', tone: 'teal' },
+  { char: 'B', tone: 'gold' },
+  { char: 'L', tone: 'coral' },
+  { char: 'E', tone: 'emerald' },
+  { char: 'D', tone: 'plum' }
+];
 
 const TIMED_SUBMODES = [
   { id: 'speed', label: 'Speed (20s)', duration: 20 },
@@ -22,7 +167,7 @@ const DIFFICULTY_CONFIG = {
 };
 
 const WORD_COUNT_OPTIONS = [
-  { id: '10', label: '10 (Default)', count: 10 },
+  { id: '10', label: '10', count: 10 },
   { id: '15', label: '15', count: 15 },
   { id: '20', label: '20', count: 20 },
   { id: 'custom', label: 'Custom', count: null }
@@ -162,11 +307,21 @@ function App() {
   const [streakBrokenNotice, setStreakBrokenNotice] = useState(false);
   const [skipPenaltyNotice, setSkipPenaltyNotice] = useState(false);
 
+  // Collapsible Left Mode Sidebar
+  const [isMenuCollapsed, setIsMenuCollapsed] = useState(false);
+
   // Quit confirmation & clock pause state
   const [showQuitModal, setShowQuitModal] = useState(false);
 
   const inputRef = useRef(null);
   const boxRefs = useRef([]);
+  const quitDialogRef = useRef(null);
+  const breakdownDialogRef = useRef(null);
+  const breakdownPressedOutsideRef = useRef(false);
+  const timedCustomId = useId();
+  const endlessCustomId = useId();
+  const wordCountCustomId = useId();
+  const sidebarContentId = useId();
   const timerRef = useRef(null);
   const endTimeRef = useRef(null);
   const pausedRemainingMsRef = useRef(null);
@@ -1245,7 +1400,22 @@ function App() {
   };
 
   const handleCustomTimedSecondsChange = (e) => {
-    const val = Math.max(5, Math.min(300, parseInt(e.target.value, 10) || 5));
+    const raw = e.target.value;
+    if (raw === '') {
+      setCustomTimedSeconds('');
+      return;
+    }
+    const parsed = parseInt(raw, 10);
+    if (isNaN(parsed)) return;
+    const clamped = Math.min(300, Math.max(1, parsed));
+    setCustomTimedSeconds(clamped);
+    if (timedOption === 'custom' && clamped >= 5) {
+      setTimeLeft(clamped);
+    }
+  };
+
+  const handleCustomTimedSecondsBlur = () => {
+    const val = Math.max(5, Math.min(300, parseInt(customTimedSeconds, 10) || 30));
     setCustomTimedSeconds(val);
     if (timedOption === 'custom') {
       setTimeLeft(val);
@@ -1277,14 +1447,30 @@ function App() {
       setTimeLeft(120);
       setEndlessInitialDuration(120);
     } else if (option === 'custom') {
-      const val = Math.max(5, parseInt(customEndlessTime, 10) || 60);
+      const val = Math.max(10, parseInt(customEndlessTime, 10) || 60);
       setTimeLeft(val);
       setEndlessInitialDuration(val);
     }
   };
 
   const handleCustomEndlessTimeChange = (e) => {
-    const val = Math.max(5, Math.min(3600, parseInt(e.target.value, 10) || 5));
+    const raw = e.target.value;
+    if (raw === '') {
+      setCustomEndlessTime('');
+      return;
+    }
+    const parsed = parseInt(raw, 10);
+    if (isNaN(parsed)) return;
+    const clamped = Math.min(600, Math.max(1, parsed));
+    setCustomEndlessTime(clamped);
+    if (endlessTimerOption === 'custom' && clamped >= 10) {
+      setTimeLeft(clamped);
+      setEndlessInitialDuration(clamped);
+    }
+  };
+
+  const handleCustomEndlessTimeBlur = () => {
+    const val = Math.max(10, Math.min(600, parseInt(customEndlessTime, 10) || 90));
     setCustomEndlessTime(val);
     if (endlessTimerOption === 'custom') {
       setTimeLeft(val);
@@ -1326,33 +1512,38 @@ function App() {
     }
   };
 
-  // Handle escape key to resume from modal or close breakdown modal
+  // Sync native <dialog> modals cleanly with React state
   useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        if (showBreakdownModal) {
-          setShowBreakdownModal(false);
-        } else if (showQuitModal) {
-          handleCancelQuit();
-        }
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [showQuitModal, showBreakdownModal, handleCancelQuit]);
+    const dlg = quitDialogRef.current;
+    if (!dlg) return;
+    if (showQuitModal && !dlg.open) {
+      dlg.showModal();
+    } else if (!showQuitModal && dlg.open) {
+      dlg.close();
+    }
+  }, [showQuitModal]);
+
+  useEffect(() => {
+    const dlg = breakdownDialogRef.current;
+    if (!dlg) return;
+    if (showBreakdownModal && !dlg.open) {
+      dlg.showModal();
+    } else if (!showBreakdownModal && dlg.open) {
+      dlg.close();
+    }
+  }, [showBreakdownModal]);
 
   // Keep focus on active box when clicking anywhere on website (excluding controls/modals)
   useEffect(() => {
     const handleGlobalClick = (e) => {
-      if (!gameStarted || isTimeUp || isRoundComplete || showQuitModal) return;
-      if (e.target.closest('input, select, textarea, .modal-box')) return;
-      if (e.target.closest('button')) return;
+      if (!gameStarted || isTimeUp || isRoundComplete || showQuitModal || showBreakdownModal) return;
+      if (e.target.closest('input, select, textarea, button, dialog')) return;
       focusActiveBox();
     };
 
     window.addEventListener('click', handleGlobalClick);
     return () => window.removeEventListener('click', handleGlobalClick);
-  }, [focusActiveBox, gameStarted, isTimeUp, isRoundComplete, showQuitModal]);
+  }, [focusActiveBox, gameStarted, isTimeUp, isRoundComplete, showQuitModal, showBreakdownModal]);
 
   // Global keydown listener so typing letters, Backspace, or Enter always types into boxes
   useEffect(() => {
@@ -1474,155 +1665,232 @@ function App() {
   // Get active display difficulty for badge
   const displayDifficulty = currentWord?.difficulty || (difficulty === 'random' ? 'medium' : difficulty);
 
+  // Clean summary labels for setup preview & compact gameplay header
+  const timedSubLabel =
+    timedOption === 'speed'
+      ? 'Speed 20s'
+      : timedOption === 'blitz'
+        ? 'Blitz 10s'
+        : `${timedOption === 'custom' ? (parseInt(customTimedSeconds, 10) || 30) : timedOption}s / word`;
+
+  const endlessSubLabel = isEndlessTimed
+    ? endlessTimerOption === '60'
+      ? '1 Min'
+      : endlessTimerOption === '120'
+        ? '2 Mins'
+        : `${parseInt(customEndlessTime, 10) || 90}s`
+    : 'Untimed';
+
+  const activeModeBadge =
+    mode === 'endless'
+      ? `Endless • ${endlessSubLabel}`
+      : mode === 'timed'
+        ? `Timed • ${timedSubLabel}`
+        : 'Casual';
+
+  // Pointer tracking for light-dismiss fallback on breakdown dialog when browser lacks closedby="any"
+  const isOutsideDialog = (e, dlg) => {
+    const r = dlg.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+
+  const showHintsSidebar = Boolean(gameStarted && !loading && !isTimeUp && !isRoundComplete && currentWord);
+
   return (
-    <main>
-      <h1>Jumbled</h1>
+    <div
+      className={`workspace-layout ${isMenuCollapsed ? 'sidebar-collapsed' : ''} ${showHintsSidebar ? 'has-hints-sidebar' : ''}`}
+    >
+      {/* LEFT COLLAPSIBLE MODE & SETTINGS SIDEBAR */}
+      <aside
+        className={`mode-sidebar ${isMenuCollapsed ? 'collapsed' : ''}`}
+        aria-label="Game Modes & Settings"
+      >
+        <div className="sidebar-top">
+          {!isMenuCollapsed && (
+            <div className="sidebar-title-group">
+              <span className="sidebar-kicker">Game Menu</span>
+              <h2 className="sidebar-heading">Modes &amp; Rules</h2>
+            </div>
+          )}
+          <button
+            type="button"
+            className="sidebar-toggle-btn"
+            aria-expanded={!isMenuCollapsed}
+            aria-controls={sidebarContentId}
+            onClick={() => setIsMenuCollapsed((prev) => !prev)}
+            title={isMenuCollapsed ? 'Expand mode menu' : 'Collapse mode menu'}
+          >
+            <IconPanelToggle collapsed={isMenuCollapsed} size={18} />
+            <span className="sidebar-toggle-text">
+              {isMenuCollapsed ? 'Modes' : 'Collapse'}
+            </span>
+          </button>
+        </div>
 
-      {/* Settings Bar: Mode, Word Limit, and Difficulty */}
-      <div className="settings-bar">
-        <div className="selectors-row">
-          {/* Game Mode Selector */}
-          <div className="selector-group">
-            <span className="selector-label">Game Mode</span>
-            <nav
-              className={`mode-selector ${isLocked ? 'locked' : ''}`}
-              aria-label="Game Mode"
-            >
-              {Object.entries(MODE_CONFIG).map(([key, config]) => (
-                <button
-                  key={key}
-                  type="button"
-                  className={`mode-btn ${key} ${mode === key ? 'active' : ''}`}
-                  disabled={isLocked && mode !== key}
-                  onClick={() => handleModeChange(key)}
-                  title={isLocked ? 'Settings locked during active game' : ''}
-                >
-                  {config.label}
-                </button>
-              ))}
-            </nav>
+        {/* Compact Rail Summary when Collapsed */}
+        {isMenuCollapsed && (
+          <div className="sidebar-rail-status" aria-hidden="true">
+            <span className={`rail-badge mode-${mode}`} title={activeModeBadge}>
+              {MODE_CONFIG[mode]?.label?.charAt(0)}
+            </span>
+            <span className={`rail-badge diff-${difficulty}`} title={DIFFICULTY_CONFIG[difficulty]?.label}>
+              {DIFFICULTY_CONFIG[difficulty]?.label?.charAt(0)}
+            </span>
+            {isHardcore && (
+              <span className="rail-badge rail-hc" title="Hardcore ON">
+                HC
+              </span>
+            )}
           </div>
+        )}
 
-          {/* Endless Timer Sub-toggle (Shown when Endless Mode is selected) */}
-          {mode === 'endless' && (
-            <div className="selector-group">
-              <span className="selector-label">Endless Timer</span>
-              <nav
-                className={`endless-timer-selector ${isLocked ? 'locked' : ''}`}
-                aria-label="Endless Timer Mode"
-              >
-                <button
-                  type="button"
-                  className={`timer-option-btn ${endlessTimerOption === 'untimed' ? 'active' : ''}`}
-                  disabled={isLocked}
-                  onClick={() => handleEndlessTimerOptionChange('untimed')}
-                >
-                  Untimed
-                </button>
-                <button
-                  type="button"
-                  className={`timer-option-btn ${endlessTimerOption === '60' ? 'active' : ''}`}
-                  disabled={isLocked}
-                  onClick={() => handleEndlessTimerOptionChange('60')}
-                >
-                  1 Min
-                </button>
-                <button
-                  type="button"
-                  className={`timer-option-btn ${endlessTimerOption === '120' ? 'active' : ''}`}
-                  disabled={isLocked}
-                  onClick={() => handleEndlessTimerOptionChange('120')}
-                >
-                  2 Mins
-                </button>
-                <button
-                  type="button"
-                  className={`timer-option-btn ${endlessTimerOption === 'custom' ? 'active' : ''}`}
-                  disabled={isLocked}
-                  onClick={() => handleEndlessTimerOptionChange('custom')}
-                >
-                  Custom
-                </button>
-                {endlessTimerOption === 'custom' && (
-                  <div className="custom-time-wrapper">
-                    <input
-                      type="number"
-                      min="10"
-                      max="600"
-                      step="5"
-                      className="custom-count-input"
-                      value={customEndlessTime}
-                      onChange={handleCustomEndlessTimeChange}
-                      disabled={isLocked}
-                      title="Enter custom timer in seconds"
-                    />
-                    <span className="custom-time-unit">sec</span>
-                  </div>
-                )}
-              </nav>
+        {/* Full Collapsible Controls */}
+        <div
+          id={sidebarContentId}
+          className="sidebar-content"
+          hidden={isMenuCollapsed}
+        >
+          {isLocked && (
+            <div className="sidebar-lock-banner" role="status">
+              Round in progress — quit or finish to change mode
             </div>
           )}
 
-          {/* Timed Sub-mode Selector (Shown when Timed Mode is selected) */}
+          {/* Mode Selection (Compact 3-tab row + active caption so whole menu fits without scrolling) */}
+          <div className="sidebar-section">
+            <span className="sidebar-label">Choose Mode</span>
+            <div className="sidebar-mode-tabs" role="group" aria-label="Game Mode">
+              {Object.entries(MODE_CONFIG).map(([key, config]) => {
+                const active = mode === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={active}
+                    className={`sidebar-mode-tab ${key} ${active ? 'active' : ''}`}
+                    disabled={isLocked && !active}
+                    onClick={() => handleModeChange(key)}
+                  >
+                    {config.label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="sidebar-mode-caption">{MODE_CONFIG[mode]?.desc}</p>
+          </div>
+
+          {/* Timed Sub-modes */}
           {mode === 'timed' && (
-            <div className="selector-group">
-              <span className="selector-label">Timed Mode</span>
-              <nav
-                className={`custom-timed-selector ${isLocked ? 'locked' : ''}`}
-                aria-label="Timed Sub-mode"
-              >
+            <div className="sidebar-section">
+              <span className="sidebar-label">Time per Word</span>
+              <div className="sidebar-chips" role="group" aria-label="Timed Sub-mode">
                 {TIMED_SUBMODES.map((sub) => (
                   <button
                     key={sub.id}
                     type="button"
-                    className={`timer-option-btn ${timedOption === sub.id ? 'active' : ''}`}
+                    aria-pressed={timedOption === sub.id}
+                    className={`chip-btn ${timedOption === sub.id ? 'active' : ''}`}
                     disabled={isLocked}
                     onClick={() => handleTimedOptionChange(sub.id)}
                   >
                     {sub.label}
                   </button>
                 ))}
-                {timedOption === 'custom' && (
-                  <div className="custom-time-wrapper">
-                    <input
-                      type="number"
-                      min="5"
-                      max="300"
-                      step="5"
-                      className="custom-count-input"
-                      value={customTimedSeconds}
-                      onChange={handleCustomTimedSecondsChange}
-                      disabled={isLocked}
-                      title="Enter custom timer per word in seconds (5-300)"
-                    />
-                    <span className="custom-time-unit">sec</span>
-                  </div>
-                )}
-              </nav>
+              </div>
+              {timedOption === 'custom' && (
+                <div className="custom-input-row">
+                  <label htmlFor={timedCustomId} className="custom-input-label">
+                    Seconds (5–300):
+                  </label>
+                  <input
+                    id={timedCustomId}
+                    type="number"
+                    min="5"
+                    max="300"
+                    step="5"
+                    className="custom-count-input"
+                    value={customTimedSeconds}
+                    onChange={handleCustomTimedSecondsChange}
+                    onBlur={handleCustomTimedSecondsBlur}
+                    disabled={isLocked}
+                  />
+                  <span className="custom-time-unit">s</span>
+                </div>
+              )}
             </div>
           )}
 
-          {/* Word Count Goal (Shown for non-endless modes) */}
+          {/* Endless Clock Options */}
+          {mode === 'endless' && (
+            <div className="sidebar-section">
+              <span className="sidebar-label">Endless Clock</span>
+              <div className="sidebar-chips" role="group" aria-label="Endless Timer Mode">
+                {[
+                  { id: 'untimed', label: 'Untimed' },
+                  { id: '60', label: '1 Min' },
+                  { id: '120', label: '2 Mins' },
+                  { id: 'custom', label: 'Custom' }
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={endlessTimerOption === opt.id}
+                    className={`chip-btn ${endlessTimerOption === opt.id ? 'active' : ''}`}
+                    disabled={isLocked}
+                    onClick={() => handleEndlessTimerOptionChange(opt.id)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              {endlessTimerOption === 'custom' && (
+                <div className="custom-input-row">
+                  <label htmlFor={endlessCustomId} className="custom-input-label">
+                    Seconds (10–600):
+                  </label>
+                  <input
+                    id={endlessCustomId}
+                    type="number"
+                    min="10"
+                    max="600"
+                    step="5"
+                    className="custom-count-input"
+                    value={customEndlessTime}
+                    onChange={handleCustomEndlessTimeChange}
+                    onBlur={handleCustomEndlessTimeBlur}
+                    disabled={isLocked}
+                  />
+                  <span className="custom-time-unit">s</span>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Words per Round */}
           {mode !== 'endless' && (
-            <div className="selector-group">
-              <span className="selector-label">Words to Play</span>
-              <nav
-                className={`word-count-selector ${isLocked ? 'locked' : ''}`}
-                aria-label="Words Goal"
-              >
+            <div className="sidebar-section">
+              <span className="sidebar-label">Words per Round</span>
+              <div className="sidebar-chips" role="group" aria-label="Words Goal">
                 {WORD_COUNT_OPTIONS.map((opt) => (
                   <button
                     key={opt.id}
                     type="button"
-                    className={`word-count-btn ${wordCountOption === opt.id ? 'active' : ''}`}
+                    aria-pressed={wordCountOption === opt.id}
+                    className={`chip-btn ${wordCountOption === opt.id ? 'active' : ''}`}
                     disabled={isLocked}
                     onClick={() => handleWordCountOptionChange(opt.id)}
                   >
                     {opt.label}
                   </button>
                 ))}
-                {wordCountOption === 'custom' && (
+              </div>
+              {wordCountOption === 'custom' && (
+                <div className="custom-input-row">
+                  <label htmlFor={wordCountCustomId} className="custom-input-label">
+                    Words (3–100):
+                  </label>
                   <input
+                    id={wordCountCustomId}
                     type="number"
                     min="3"
                     max="100"
@@ -1631,647 +1899,764 @@ function App() {
                     onChange={handleCustomWordCountChange}
                     onBlur={handleCustomWordCountBlur}
                     disabled={isLocked}
-                    title="Enter custom word count (minimum 3)"
                   />
-                )}
-              </nav>
-            </div>
-          )}
-
-          {/* Difficulty Selector */}
-          <div className="selector-group">
-            <span className="selector-label">Difficulty</span>
-            <nav
-              className={`difficulty-selector ${isLocked ? 'locked' : ''}`}
-              aria-label="Difficulty Level"
-            >
-              {Object.entries(DIFFICULTY_CONFIG).map(([key, config]) => (
-                <button
-                  key={key}
-                  type="button"
-                  className={`difficulty-btn ${key} ${difficulty === key ? 'active' : ''}`}
-                  disabled={isLocked && difficulty !== key}
-                  onClick={() => handleDifficultyChange(key)}
-                  title={isLocked ? 'Settings locked during active game' : ''}
-                >
-                  {config.label}
-                </button>
-              ))}
-              {mode !== 'casual' && (
-                <button
-                  type="button"
-                  className={`difficulty-btn hardcore-btn ${isHardcore ? 'active' : ''}`}
-                  disabled={isLocked}
-                  onClick={handleToggleHardcore}
-                  title={
-                    isLocked
-                      ? 'Settings locked during active game'
-                      : 'Toggle Hardcore rules (Strict inventory: 3 skips, limited hints for run)'
-                  }
-                >
-                  Hardcore {isHardcore ? 'ON' : 'OFF'}
-                </button>
+                </div>
               )}
-            </nav>
-          </div>
-        </div>
-
-        {isLocked && (
-          <span className="mode-lock-hint">
-            Settings locked • Finish round or Quit to change
-          </span>
-        )}
-      </div>
-
-      {/* Hardcore Mode Status Bar / Inventory */}
-      {isHardcore && (
-        <section className="hardcore-hud" aria-label="Hardcore inventory">
-          <div className="hardcore-hud-title">
-            <span>Hardcore Rules</span>
-          </div>
-          <div className="hardcore-badges">
-            <span
-              className={`hardcore-pill ${hardcoreSkipsLeft > 0 ? 'active' : 'empty'}`}
-            >
-              Skips: {hardcoreSkipsLeft}/3
-            </span>
-            <span
-              className={`hardcore-pill ${hardcoreHintsLeft.category > 0 ? 'active' : 'empty'}`}
-            >
-              Category: {hardcoreHintsLeft.category}/1
-            </span>
-            <span
-              className={`hardcore-pill ${hardcoreHintsLeft.definition > 0 ? 'active' : 'empty'}`}
-            >
-              Definition: {hardcoreHintsLeft.definition}/1
-            </span>
-            <span
-              className={`hardcore-pill ${hardcoreHintsLeft['first-letter'] > 0 ? 'active' : 'empty'}`}
-            >
-              1st Letter: {hardcoreHintsLeft['first-letter']}/1
-            </span>
-            <span
-              className={`hardcore-pill ${hardcoreHintsLeft['random-letter'] > 0 ? 'active' : 'empty'}`}
-            >
-              Reveal Letter: {hardcoreHintsLeft['random-letter']}/{maxHcRandomLetterHints}
-            </span>
-          </div>
-        </section>
-      )}
-
-      {/* Score and Streak Dashboard */}
-      <section className="scoreboard" aria-label="Scoreboard">
-        <div className="stat-card">
-          <span className="stat-label">Score</span>
-          <span className="stat-value score">{score}</span>
-        </div>
-        {mode !== 'casual' && (
-          <>
-            <div className={`stat-card ${currentStreak > 0 ? 'streak-active' : ''}`}>
-              <span className="stat-label">Streak</span>
-              <span className="stat-value streak">
-                {currentStreak > 0 ? `${currentStreak}` : '0'}
-              </span>
-            </div>
-            <div className="stat-card">
-              <span className="stat-label">Best Streak</span>
-              <span className="stat-value best">{currentBestStreak}</span>
-            </div>
-          </>
-        )}
-        <div className="stat-card">
-          <span className="stat-label">High Score</span>
-          <span className="stat-value">{currentHighScore}</span>
-        </div>
-      </section>
-
-      {!gameStarted && (
-        <button id="start-btn" onClick={handleStartGame}>
-          Play ({
-            mode === 'endless'
-              ? isEndlessTimed
-                ? `Endless • ${endlessTimerOption === '60' ? '1 Min' : endlessTimerOption === '120' ? '2 Mins' : `${customEndlessTime}s`}`
-                : 'Endless • Untimed'
-              : mode === 'timed'
-                ? `${timedOption === 'speed'
-                  ? 'Speed 20s'
-                  : timedOption === 'blitz'
-                    ? 'Blitz 10s'
-                    : `${timedOption === 'custom' ? customTimedSeconds : timedOption}s`
-                } • ${targetWordsCount} Words`
-                : `${targetWordsCount} Words`
-          } • {DIFFICULTY_CONFIG[difficulty]?.label}{isHardcore ? ' • Hardcore' : ''})
-        </button>
-      )}
-
-      {gameStarted && (
-        <article className="result">
-          {/* Active Countdown Timer */}
-          {maxDuration && !loading && !isTimeUp && !isRoundComplete && (
-            <div className="timer-container">
-              <div className="timer-header">
-                <span>Time Remaining</span>
-                <span className={`timer-badge ${timerStatusClass}`}>
-                  {formatTimeBadge(timeLeft)}
-                </span>
-              </div>
-              <div className="timer-bar-track">
-                <div
-                  className={`timer-bar-fill ${timerStatusClass}`}
-                  style={{ width: `${timerPercentage}%` }}
-                />
-              </div>
             </div>
           )}
 
-          {/* Non-intrusive Quick Success Toast */}
-          <div className="toast-container" aria-live="polite">
-            {successToast && (
-              <div className="success-toast">
-                {successToast.message ? (
-                  <span>{successToast.message}</span>
-                ) : (
-                  <>
-                    <span>Correct! +{successToast.points} pts</span>
-                    {successToast.timeBonus && (
-                      <span className="time-bonus-toast">+{successToast.timeBonus}s</span>
-                    )}
-                    {mode !== 'casual' && successToast.streak > 1 && (
-                      <span>(Streak x{successToast.streak})</span>
-                    )}
-                    {mode !== 'casual' && successToast.speedBonus && <span>(Speed Bonus!)</span>}
-                  </>
+          {/* Difficulty Selection */}
+          <div className="sidebar-section">
+            <span className="sidebar-label">Difficulty</span>
+            <div className="sidebar-diff-grid" role="group" aria-label="Difficulty Level">
+              {Object.entries(DIFFICULTY_CONFIG).map(([key, config]) => {
+                const active = difficulty === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={active}
+                    className={`diff-card-btn ${key} ${active ? 'active' : ''}`}
+                    disabled={isLocked && !active}
+                    onClick={() => handleDifficultyChange(key)}
+                  >
+                    <span className="diff-card-name">{config.label}</span>
+                    <span className="diff-card-desc">{config.desc}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Hardcore Toggle */}
+          {mode !== 'casual' && (
+            <div className="sidebar-section">
+              <button
+                type="button"
+                aria-pressed={isHardcore}
+                className={`hardcore-toggle-card ${isHardcore ? 'active' : ''}`}
+                disabled={isLocked}
+                onClick={handleToggleHardcore}
+              >
+                <div className="hardcore-toggle-info">
+                  <span className="hardcore-toggle-title">
+                    <IconShield size={15} />
+                    <span>Hardcore Rules</span>
+                  </span>
+                  <span className="hardcore-toggle-desc">
+                    3 skips • 1 hint ea • +5 pts
+                  </span>
+                </div>
+                <span className="hardcore-switch" aria-hidden="true">
+                  <span className="hardcore-switch-thumb" />
+                </span>
+              </button>
+            </div>
+          )}
+        </div>
+      </aside>
+
+      {/* CENTER MAIN PLAY AREA */}
+      <main className="center-stage">
+        <header className="hero-header">
+          <h1 className="brand-emblem" aria-label="Jumbled">
+            {HERO_TILES.map((t, idx) => (
+              <span key={idx} className={`hero-tile hero-tile--${t.tone}`} aria-hidden="true">
+                {t.char}
+              </span>
+            ))}
+          </h1>
+          <p className="brand-subtitle">
+            {gameStarted
+              ? activeModeBadge
+              : 'Pick your mode on the left and unscramble away!'}
+          </p>
+        </header>
+
+        {/* IDLE / READY TO PLAY STAGE IN THE MIDDLE */}
+        {!gameStarted && (
+          <section className="stage-section" aria-label="Ready to Play">
+            <div className="surface-card lobby-card">
+              <div className="lobby-summary-block">
+                <h2 className="lobby-heading">Ready to Scramble?</h2>
+                <div className="launch-summary">
+                  <span className={`summary-pill summary-pill--${mode}`}>{activeModeBadge}</span>
+                  {!isEndlessMode && (
+                    <span className="summary-pill">{targetWordsCount} Words</span>
+                  )}
+                  <span className={`summary-pill summary-pill--diff-${difficulty}`}>
+                    {DIFFICULTY_CONFIG[difficulty]?.label} ({DIFFICULTY_CONFIG[difficulty]?.desc})
+                  </span>
+                  {isHardcore && <span className="summary-pill summary-pill--hc">Hardcore</span>}
+                </div>
+              </div>
+
+              <div className="lobby-records">
+                <div className="lobby-stat-pill">
+                  <span className="record-label">High Score</span>
+                  <span className="record-value">{currentHighScore}</span>
+                </div>
+                {mode !== 'casual' && (
+                  <div className="lobby-stat-pill lobby-stat-pill--teal">
+                    <span className="record-label">Best Streak</span>
+                    <span className="record-value record-value--best">{currentBestStreak}</span>
+                  </div>
                 )}
               </div>
+
+              <button
+                type="button"
+                id="start-btn"
+                className="start-cta-btn"
+                onClick={handleStartGame}
+              >
+                Play Game!
+              </button>
+            </div>
+          </section>
+        )}
+
+        {/* ACTIVE GAMEPLAY & SUMMARY VIEW IN THE MIDDLE */}
+        {gameStarted && (
+          <section className="game-view result" aria-label="Gameplay">
+            {/* Live Telemetry Scoreboard */}
+            <div className="scoreboard" aria-label="Scoreboard">
+              <div className="stat-card stat-card--emerald">
+                <span className="stat-label">Score</span>
+                <span className="stat-value score">{score}</span>
+              </div>
+              {mode !== 'casual' && (
+                <>
+                  <div className={`stat-card stat-card--gold ${currentStreak > 0 ? 'streak-active' : ''}`}>
+                    <span className="stat-label">Streak</span>
+                    <span className="stat-value streak">{currentStreak}</span>
+                  </div>
+                  <div className="stat-card stat-card--teal">
+                    <span className="stat-label">Best Streak</span>
+                    <span className="stat-value best">{currentBestStreak}</span>
+                  </div>
+                </>
+              )}
+              <div className="stat-card stat-card--plum">
+                <span className="stat-label">High Score</span>
+                <span className="stat-value high">{currentHighScore}</span>
+              </div>
+            </div>
+
+            {/* Light-Theme Hardcore Run Inventory */}
+            {isHardcore && !isRoundComplete && !isTimeUp && (
+              <div className="hardcore-hud" aria-label="Hardcore inventory">
+                <span className="hardcore-hud-title">
+                  <IconShield size={14} />
+                  <span>Hardcore Inventory</span>
+                </span>
+                <div className="hardcore-badges">
+                  <span className={`hardcore-pill ${hardcoreSkipsLeft > 0 ? 'active' : 'empty'}`}>
+                    Skips: {hardcoreSkipsLeft}/3
+                  </span>
+                  <span className={`hardcore-pill ${hardcoreHintsLeft.category > 0 ? 'active' : 'empty'}`}>
+                    Category: {hardcoreHintsLeft.category}/1
+                  </span>
+                  <span className={`hardcore-pill ${hardcoreHintsLeft.definition > 0 ? 'active' : 'empty'}`}>
+                    Definition: {hardcoreHintsLeft.definition}/1
+                  </span>
+                  <span className={`hardcore-pill ${hardcoreHintsLeft['first-letter'] > 0 ? 'active' : 'empty'}`}>
+                    1st Letter: {hardcoreHintsLeft['first-letter']}/1
+                  </span>
+                  <span className={`hardcore-pill ${hardcoreHintsLeft['random-letter'] > 0 ? 'active' : 'empty'}`}>
+                    Reveal: {hardcoreHintsLeft['random-letter']}/{maxHcRandomLetterHints}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* Loading State inside Arena Card */}
+            {loading && (
+              <div className="surface-card arena-card arena-card--loading">
+                <div className="loading-spinner" aria-hidden="true" />
+                <p className="loading">Loading next word...</p>
+                <button
+                  type="button"
+                  className="danger-btn quit-action-btn"
+                  onClick={handleRequestQuit}
+                >
+                  <IconLogOut size={16} />
+                  <span>Quit Mode</span>
+                </button>
+              </div>
+            )}
+
+            {/* Round Complete / Time's Up Summary Card */}
+            {!loading && (isRoundComplete || isTimeUp) && (
+              <div className={`surface-card round-complete-card ${isTimeUp ? 'time-up' : ''}`}>
+                <h2 className={`round-complete-title ${isTimeUp ? 'time-up' : ''}`}>
+                  {isRoundComplete
+                    ? 'Round Complete!'
+                    : isHardcore
+                      ? 'Hardcore Run Ended'
+                      : isEndlessTimed
+                        ? 'Time Expired!'
+                        : "Time's Up!"}
+                </h2>
+
+                {isRoundComplete && (
+                  <p className="round-complete-desc">You finished all {targetWordsCount} words!</p>
+                )}
+
+                {isTimeUp && revealedAnswer && (
+                  <div className="revealed-answer-block">
+                    <span className="revealed-answer-label">Correct Answer</span>
+                    <div className="revealed-answer-tiles" aria-label={`Answer: ${revealedAnswer}`}>
+                      {revealedAnswer.toUpperCase().split('').map((ch, idx) => (
+                        <span key={idx} className="answer-tile">{ch}</span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {isTimeUp && (
+                  <p className="round-complete-desc">
+                    {isEndlessMode
+                      ? `Endless run ended at word ${currentWordNumber}.`
+                      : `Round ended at word ${currentWordNumber} of ${targetWordsCount}.`}
+                  </p>
+                )}
+
+                <div className="round-stats-grid">
+                  <div className="round-stat-item">
+                    <div className="round-stat-item-label">Words Solved</div>
+                    <div className="round-stat-item-value">
+                      {isEndlessMode
+                        ? roundSolvedCount
+                        : `${roundSolvedCount} / ${targetWordsCount}`}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="round-stat-item clickable"
+                    onClick={() => setShowBreakdownModal(true)}
+                  >
+                    <div className="round-stat-item-label">
+                      Accuracy <span className="stat-clickable-hint">Details</span>
+                    </div>
+                    <div className="round-stat-item-value">{accuracyPercent}%</div>
+                    <div className="round-stat-item-sub">
+                      {totalCorrectTries} / {totalTries} {totalTries === 1 ? 'try' : 'tries'}
+                    </div>
+                  </button>
+                  <div className="round-stat-item">
+                    <div className="round-stat-item-label">Final Score</div>
+                    <div className="round-stat-item-value">{score}</div>
+                  </div>
+                  {mode !== 'casual' && (
+                    <div className="round-stat-item">
+                      <div className="round-stat-item-label">Best Streak</div>
+                      <div className="round-stat-item-value">{currentBestStreak}</div>
+                    </div>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  className="breakdown-trigger-btn"
+                  onClick={() => setShowBreakdownModal(true)}
+                >
+                  <IconChart size={16} />
+                  <span>View Tries Breakdown per Word</span>
+                </button>
+
+                <div className="button-group">
+                  <button id="again-btn" type="button" onClick={handleRestartRound}>
+                    Play Again
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary-btn"
+                    onClick={handleConfirmQuit}
+                  >
+                    Back to Lobby
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Active Word Puzzle Arena Card */}
+            {!loading && !isTimeUp && !isRoundComplete && currentWord && (
+              <div className="surface-card arena-card">
+                {/* Word Progress & Difficulty Badges */}
+                <div className="arena-badges-row">
+                  <span className={`progress-badge ${isEndlessMode ? 'endless' : ''}`}>
+                    {isEndlessMode
+                      ? `Word ${currentWordNumber} • Endless`
+                      : `Word ${currentWordNumber} of ${targetWordsCount}`}
+                  </span>
+                  <span className={`difficulty-tag ${DIFFICULTY_CONFIG[displayDifficulty]?.badgeClass}`}>
+                    {difficulty === 'random'
+                      ? `Random (${displayDifficulty.toUpperCase()})`
+                      : DIFFICULTY_CONFIG[displayDifficulty]?.label}
+                  </span>
+                  {isHardcore && <span className="difficulty-tag hardcore">Hardcore</span>}
+                </div>
+
+                {/* Countdown Timer Bar */}
+                {maxDuration && (
+                  <div className="timer-container">
+                    <div className="timer-header">
+                      <span className="timer-label">
+                        <IconClock size={15} />
+                        <span>Time Remaining</span>
+                      </span>
+                      <span className={`timer-badge ${timerStatusClass}`}>
+                        {formatTimeBadge(timeLeft)}
+                      </span>
+                    </div>
+                    <div className="timer-bar-track">
+                      <div
+                        className={`timer-bar-fill ${timerStatusClass}`}
+                        style={{ width: `${timerPercentage}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Fixed-Height Live Feedback Slot */}
+                <div className="feedback-slot" aria-live="polite">
+                  {successToast ? (
+                    <div className="success-toast">
+                      {successToast.message ? (
+                        <span>{successToast.message}</span>
+                      ) : (
+                        <>
+                          <span>Correct! +{successToast.points} pts</span>
+                          {successToast.timeBonus && (
+                            <span className="time-bonus-toast">+{successToast.timeBonus}s</span>
+                          )}
+                          {mode !== 'casual' && successToast.streak > 1 && (
+                            <span>(Streak x{successToast.streak})</span>
+                          )}
+                          {mode !== 'casual' && successToast.speedBonus && <span>(Speed Bonus!)</span>}
+                        </>
+                      )}
+                    </div>
+                  ) : skipPenaltyNotice ? (
+                    <p className="time-penalty-notice">-5 seconds penalty for skip!</p>
+                  ) : mode !== 'casual' && streakBrokenNotice ? (
+                    <p className="streak-notice">Streak reset to 0!</p>
+                  ) : null}
+                </div>
+
+                {/* Scrambled Word Tile Rack */}
+                <div
+                  className="outcome scramble-rack"
+                  aria-label={`Scrambled letters: ${currentWord.jumbled.split('').join(' ')}`}
+                >
+                  {currentWord.jumbled.split('').map((char, idx) => (
+                    <span key={idx} className="scramble-tile" aria-hidden="true">
+                      {char}
+                    </span>
+                  ))}
+                </div>
+
+                {/* Letter Boxes Input & Action Buttons */}
+                <form onSubmit={handleSubmit} className="wordle-form">
+                  <div
+                    className={`wordle-row ${isWrong ? 'shake' : ''} ${isInputFlashing ? 'bounce' : ''}`}
+                    style={{ '--word-len': currentWord.jumbled.length }}
+                    role="group"
+                    aria-label="Word letters input"
+                  >
+                    {Array.from({ length: currentWord.jumbled.length }).map((_, index) => {
+                      const letter = letters[index] || '';
+                      const isLockedLetter = lockedIndices.includes(index);
+                      const isCorrectPlace =
+                        (allowGreenCheck || isLockedLetter) &&
+                        Boolean(currentWord.answer) &&
+                        Boolean(letter) &&
+                        letter.toLowerCase() === currentWord.answer[index]?.toLowerCase();
+                      const isGreen = isCorrectPlace || isInputFlashing;
+
+                      return (
+                        <input
+                          key={index}
+                          ref={(el) => {
+                            boxRefs.current[index] = el;
+                            if (index === 0) inputRef.current = el;
+                          }}
+                          type="text"
+                          inputMode="text"
+                          maxLength={1}
+                          autoComplete="off"
+                          autoCorrect="off"
+                          autoCapitalize="characters"
+                          spellCheck="false"
+                          id={index === 0 ? 'input' : `input-${index}`}
+                          className={`wordle-box ${letter ? 'has-letter' : ''} ${isGreen ? 'box-correct' : ''} ${isLockedLetter ? 'box-locked' : ''}`}
+                          value={letter}
+                          readOnly={isLockedLetter}
+                          onChange={(e) => handleBoxChange(index, e)}
+                          onKeyDown={(e) => handleBoxKeyDown(index, e)}
+                          onPaste={(e) => handleBoxPaste(index, e)}
+                          onFocus={(e) => e.target.select()}
+                          disabled={showQuitModal}
+                          title={isLockedLetter ? `Revealed letter "${letter}" (Locked)` : undefined}
+                          aria-label={`Letter ${index + 1} of ${currentWord.jumbled.length}${isLockedLetter ? ' (Revealed and Locked)' : ''}`}
+                        />
+                      );
+                    })}
+                  </div>
+
+                  <div className="button-group">
+                    <button type="submit" id="submit-btn" disabled={showQuitModal}>
+                      Submit Answer
+                    </button>
+                    <button
+                      type="button"
+                      id="again-btn"
+                      className="secondary-btn"
+                      onClick={handleSkipWord}
+                      disabled={
+                        showQuitModal ||
+                        (isHardcore && hardcoreSkipsLeft <= 0)
+                      }
+                    >
+                      {isHardcore
+                        ? hardcoreSkipsLeft > 0
+                          ? `Skip (${hardcoreSkipsLeft} left)`
+                          : 'No Skips Left'
+                        : isEndlessTimed
+                          ? 'Skip Word (-5s)'
+                          : 'Skip Word'}
+                    </button>
+                    <button
+                      type="button"
+                      className="danger-btn quit-action-btn"
+                      onClick={handleRequestQuit}
+                    >
+                      <IconLogOut size={16} />
+                      <span>Quit Mode</span>
+                    </button>
+                  </div>
+                </form>
+              </div>
+            )}
+          </section>
+        )}
+      </main>
+
+      {/* RIGHT HINTS SIDEBAR (Visible side-by-side during active gameplay so zero scrolling is needed) */}
+      {showHintsSidebar && (
+        <aside
+          className="hints-sidebar surface-card"
+          aria-label="Word Hints"
+          onMouseDown={(e) => e.preventDefault()}
+        >
+          <div className="hints-sidebar-header">
+            <span className="sidebar-kicker">Need a Clue?</span>
+            <h2 className="sidebar-heading">Hints</h2>
+            {isHardcore && <span className="hints-hc-note">Strict Run Inventory</span>}
+          </div>
+
+          <div className="hint-buttons-stack">
+            <button
+              type="button"
+              className={`hint-btn hint-btn--teal ${hints.category ? 'revealed' : ''}`}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => handleGetHint('category')}
+              disabled={
+                Boolean(hints.category) ||
+                (isHardcore && hardcoreHintsLeft.category <= 0) ||
+                loadingHint === 'category' ||
+                showQuitModal
+              }
+            >
+              {hints.category ? <IconCheck /> : <IconBulb />}
+              <span>
+                {hints.category
+                  ? 'Category Revealed'
+                  : isHardcore
+                    ? `Category (${hardcoreHintsLeft.category})`
+                    : loadingHint === 'category'
+                      ? 'Loading...'
+                      : 'Category'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              className={`hint-btn hint-btn--plum ${hints.definition ? 'revealed' : ''}`}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => handleGetHint('definition')}
+              disabled={
+                Boolean(hints.definition) ||
+                (isHardcore && hardcoreHintsLeft.definition <= 0) ||
+                loadingHint === 'definition' ||
+                showQuitModal
+              }
+            >
+              {hints.definition ? <IconCheck /> : <IconBook />}
+              <span>
+                {hints.definition
+                  ? 'Definition Revealed'
+                  : isHardcore
+                    ? `Definition (${hardcoreHintsLeft.definition})`
+                    : loadingHint === 'definition'
+                      ? 'Loading...'
+                      : 'Definition'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              className={`hint-btn hint-btn--gold ${hints['first-letter'] ? 'revealed' : ''}`}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => handleGetHint('first-letter')}
+              disabled={
+                Boolean(hints['first-letter']) ||
+                (isHardcore && hardcoreHintsLeft['first-letter'] <= 0) ||
+                loadingHint === 'first-letter' ||
+                showQuitModal
+              }
+            >
+              {hints['first-letter'] ? <IconCheck /> : <IconFirstLetter />}
+              <span>
+                {hints['first-letter']
+                  ? `Starts with "${hints['first-letter']}"`
+                  : isHardcore
+                    ? `1st Letter (${hardcoreHintsLeft['first-letter']})`
+                    : loadingHint === 'first-letter'
+                      ? 'Loading...'
+                      : '1st Letter'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              className={`hint-btn hint-btn--emerald ${isRandomLetterDisabled ? 'revealed' : ''}`}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={handleRandomLetterHint}
+              disabled={
+                isRandomLetterDisabled ||
+                showQuitModal ||
+                loading
+              }
+              title={
+                isHardcore
+                  ? `Reveal a letter (${randomLetterHintsLeft} left for entire run)`
+                  : allLettersRevealed
+                    ? 'All letters in this word are revealed'
+                    : `Reveal a letter (${randomLetterHintsLeft} left for this word)`
+              }
+            >
+              {allLettersRevealed ? <IconCheck /> : <IconSparkle />}
+              <span>
+                {allLettersRevealed
+                  ? 'All Letters Revealed'
+                  : `Reveal Letter (${randomLetterHintsLeft})`}
+              </span>
+            </button>
+          </div>
+
+          {(hints.category || hints.definition || hints['first-letter']) && (
+            <div className="hint-cards" onMouseDown={(e) => e.preventDefault()}>
+              {hints.category && (
+                <div className="hint-card category">
+                  <span className="hint-card-label">Category:</span>
+                  <span className="hint-card-content">{hints.category}</span>
+                </div>
+              )}
+              {hints.definition && (
+                <div className="hint-card definition">
+                  <span className="hint-card-label">Definition:</span>
+                  <span className="hint-card-content">{hints.definition}</span>
+                </div>
+              )}
+              {hints['first-letter'] && (
+                <div className="hint-card first-letter">
+                  <span className="hint-card-label">First Letter:</span>
+                  <span className="hint-card-content">
+                    Starts with <strong>{hints['first-letter']}</strong>
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+        </aside>
+      )}
+
+      {/* Native <dialog>: Quit Confirmation with Clock Pausing */}
+      <dialog
+        ref={quitDialogRef}
+        className="app-dialog"
+        closedby="closerequest"
+        aria-labelledby="quit-dialog-title"
+        onCancel={(e) => {
+          e.preventDefault();
+          handleCancelQuit();
+        }}
+        onClose={() => {
+          if (showQuitModal) handleCancelQuit();
+        }}
+      >
+        <div className="dialog-body">
+          <span className="modal-paused-tag">Clock Paused</span>
+          <h1 id="quit-dialog-title" className="modal-title">Quit Current Mode?</h1>
+          <p className="modal-message">
+            {mode !== 'casual' && currentStreak > 0
+              ? `Are you sure you want to quit? Your active streak of ${currentStreak} will be reset.`
+              : 'Are you sure you want to quit and return to game setup?'}
+          </p>
+          <div className="modal-actions">
+            <button
+              type="button"
+              className="modal-resume-btn"
+              onClick={handleCancelQuit}
+              autoFocus
+            >
+              Resume Game
+            </button>
+            <button
+              type="button"
+              className="danger-btn modal-quit-btn"
+              onClick={handleConfirmQuit}
+            >
+              Quit Mode
+            </button>
+          </div>
+        </div>
+      </dialog>
+
+      {/* Native <dialog>: Word Tries Breakdown */}
+      <dialog
+        ref={breakdownDialogRef}
+        className="app-dialog app-dialog--wide"
+        closedby="any"
+        aria-labelledby="breakdown-modal-title"
+        onCancel={(e) => {
+          e.preventDefault();
+          setShowBreakdownModal(false);
+        }}
+        onClose={() => {
+          if (showBreakdownModal) setShowBreakdownModal(false);
+        }}
+        onPointerDown={(e) => {
+          if (breakdownDialogRef.current) {
+            breakdownPressedOutsideRef.current = isOutsideDialog(e, breakdownDialogRef.current);
+          }
+        }}
+        onPointerUp={(e) => {
+          if (
+            breakdownPressedOutsideRef.current &&
+            breakdownDialogRef.current &&
+            isOutsideDialog(e, breakdownDialogRef.current)
+          ) {
+            setShowBreakdownModal(false);
+          }
+          breakdownPressedOutsideRef.current = false;
+        }}
+      >
+        <div className="dialog-body dialog-body--breakdown">
+          <div className="breakdown-modal-header">
+            <div>
+              <h1 id="breakdown-modal-title" className="modal-title">Word Tries Breakdown</h1>
+              <p className="breakdown-subtitle">See how many tries each word took to solve</p>
+            </div>
+            <button
+              type="button"
+              className="modal-close-icon"
+              onClick={() => setShowBreakdownModal(false)}
+              aria-label="Close breakdown"
+            >
+              <IconClose size={20} />
+            </button>
+          </div>
+
+          <div className="breakdown-list">
+            {wordTriesHistory.length === 0 ? (
+              <p className="breakdown-empty">No word attempts recorded this round.</p>
+            ) : (
+              wordTriesHistory.map((item, index) => (
+                <div
+                  key={`${item.wordId || index}-${index}`}
+                  className={`breakdown-card status-${item.status}`}
+                >
+                  <div className="breakdown-card-left">
+                    <span className="breakdown-word-index">#{item.wordNumber || index + 1}</span>
+                    <span className="breakdown-word-answer">{item.answer?.toUpperCase()}</span>
+                    {item.difficulty && (
+                      <span className={`breakdown-diff-tag ${item.difficulty}`}>
+                        {item.difficulty}
+                      </span>
+                    )}
+                  </div>
+                  <div className="breakdown-card-right">
+                    <span className="breakdown-tries-badge">
+                      {item.tries} {item.tries === 1 ? 'try' : 'tries'}
+                      {item.status === 'solved' && item.tries === 1 && (
+                        <span className="first-try-star" title="Solved on first try!">
+                          <IconStar size={13} />
+                        </span>
+                      )}
+                    </span>
+                    <span className={`breakdown-status-badge ${item.status}`}>
+                      {item.status === 'solved' ? (
+                        <>
+                          <IconCheck size={12} />
+                          <span>Solved</span>
+                        </>
+                      ) : item.status === 'skipped' ? (
+                        <>
+                          <IconSkip size={12} />
+                          <span>Skipped</span>
+                        </>
+                      ) : (
+                        <>
+                          <IconClock size={12} />
+                          <span>Time Up</span>
+                        </>
+                      )}
+                    </span>
+                  </div>
+                </div>
+              ))
             )}
           </div>
 
-          {loading && <p className="loading">Loading next word...</p>}
-
-          {/* Round Complete or Round Over (Time's Up) Screen */}
-          {!loading && (isRoundComplete || isTimeUp) && (
-            <div className={`round-complete-card ${isTimeUp ? 'time-up' : ''}`}>
-              <h2 className={`round-complete-title ${isTimeUp ? 'time-up' : ''}`}>
-                {isRoundComplete
-                  ? 'Round Complete!'
-                  : isHardcore
-                    ? 'Game Over - Hardcore Run Ended'
-                    : isEndlessTimed
-                      ? 'Time Expired - Run Ended!'
-                      : "Time's Up!"}
-              </h2>
-
-              {isRoundComplete && (
-                <p className="round-complete-desc">You finished all {targetWordsCount} words!</p>
-              )}
-
-              {isTimeUp && revealedAnswer && (
-                <p className="revealed-answer">
-                  The correct word was: <strong>{revealedAnswer}</strong>
-                </p>
-              )}
-
-              {isTimeUp && (
-                <p className="round-complete-desc">
-                  {isEndlessMode
-                    ? `Endless run ended at word ${currentWordNumber}.`
-                    : `Round ended at word ${currentWordNumber} of ${targetWordsCount}.`}
-                </p>
-              )}
-
-              <div className="round-stats-grid">
-                <div className="round-stat-item">
-                  <div className="round-stat-item-label">Words Solved</div>
-                  <div className="round-stat-item-value">
-                    {isEndlessMode
-                      ? roundSolvedCount
-                      : `${roundSolvedCount} / ${targetWordsCount}`}
-                  </div>
-                </div>
-                <div
-                  className="round-stat-item clickable"
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => setShowBreakdownModal(true)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      setShowBreakdownModal(true);
-                    }
-                  }}
-                  title="Click to view word-by-word tries breakdown"
-                >
-                  <div className="round-stat-item-label">
-                    Accuracy <span className="stat-clickable-hint">View Breakdown</span>
-                  </div>
-                  <div className="round-stat-item-value">{accuracyPercent}%</div>
-                  <div className="round-stat-item-sub">
-                    {totalCorrectTries} / {totalTries} {totalTries === 1 ? 'try' : 'tries'}
-                  </div>
-                </div>
-                <div className="round-stat-item">
-                  <div className="round-stat-item-label">Final Score</div>
-                  <div className="round-stat-item-value">{score}</div>
-                </div>
-                {mode !== 'casual' && (
-                  <div className="round-stat-item">
-                    <div className="round-stat-item-label">Best Streak</div>
-                    <div className="round-stat-item-value">{currentBestStreak}</div>
-                  </div>
-                )}
-              </div>
-              <button
-                type="button"
-                className="breakdown-trigger-btn"
-                onClick={() => setShowBreakdownModal(true)}
-              >
-                View Tries Breakdown per Word
-              </button>
-              <div className="button-group">
-                <button id="again-btn" onClick={handleRestartRound}>
-                  Play Again
-                </button>
-                <button
-                  type="button"
-                  className="secondary-btn"
-                  onClick={handleConfirmQuit}
-                >
-                  Change Settings
-                </button>
-              </div>
+          <div className="breakdown-summary-footer">
+            <div className="breakdown-summary-stat">
+              <span className="breakdown-summary-label">Words</span>
+              <span className="breakdown-summary-val">{wordTriesHistory.length}</span>
             </div>
-          )}
-
-          {/* Active Guessing State (Continuous Flow) */}
-          {!loading && !isTimeUp && !isRoundComplete && currentWord && (
-            <>
-              {/* Word Progress & Difficulty Tags */}
-              <div>
-                <span className={`progress-badge ${isEndlessMode ? 'endless' : ''}`}>
-                  {isEndlessMode
-                    ? `Word ${currentWordNumber} (Endless${isEndlessTimed ? ' • Timed' : ''})`
-                    : `Word ${currentWordNumber} of ${targetWordsCount}`}
-                </span>
-                {' '}
-                <span
-                  className={`difficulty-tag ${DIFFICULTY_CONFIG[displayDifficulty]?.badgeClass}`}
-                >
-                  {difficulty === 'random'
-                    ? `Random (${displayDifficulty.toUpperCase()})`
-                    : DIFFICULTY_CONFIG[displayDifficulty]?.label}
-                </span>
-                {isHardcore && (
-                  <>
-                    {' '}
-                    <span className="difficulty-tag hardcore">
-                      Hardcore
-                    </span>
-                  </>
-                )}
-              </div>
-
-              <p className="outcome">{currentWord.jumbled}</p>
-
-              {/* Hints System */}
-              <div className="hints-panel" onMouseDown={(e) => e.preventDefault()}>
-                <div className="hints-header">
-                  <span>
-                    Hints {isHardcore ? '(Strict inventory for entire run)' : ''}
-                  </span>
-                </div>
-                <div className="hint-buttons-group">
-                  <button
-                    type="button"
-                    className={`hint-btn ${hints.category ? 'revealed' : ''}`}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => handleGetHint('category')}
-                    disabled={
-                      Boolean(hints.category) ||
-                      (isHardcore && hardcoreHintsLeft.category <= 0) ||
-                      loadingHint === 'category' ||
-                      showQuitModal
-                    }
-                  >
-                    💡 {hints.category
-                      ? 'Category Revealed'
-                      : isHardcore
-                        ? `Category (${hardcoreHintsLeft.category} left)`
-                        : loadingHint === 'category'
-                          ? 'Loading...'
-                          : 'Category'}
-                  </button>
-                  <button
-                    type="button"
-                    className={`hint-btn ${hints.definition ? 'revealed' : ''}`}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => handleGetHint('definition')}
-                    disabled={
-                      Boolean(hints.definition) ||
-                      (isHardcore && hardcoreHintsLeft.definition <= 0) ||
-                      loadingHint === 'definition' ||
-                      showQuitModal
-                    }
-                  >
-                    📖 {hints.definition
-                      ? 'Definition Revealed'
-                      : isHardcore
-                        ? `Definition (${hardcoreHintsLeft.definition} left)`
-                        : loadingHint === 'definition'
-                          ? 'Loading...'
-                          : 'Definition'}
-                  </button>
-                  <button
-                    type="button"
-                    className={`hint-btn ${hints['first-letter'] ? 'revealed' : ''}`}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => handleGetHint('first-letter')}
-                    disabled={
-                      Boolean(hints['first-letter']) ||
-                      (isHardcore && hardcoreHintsLeft['first-letter'] <= 0) ||
-                      loadingHint === 'first-letter' ||
-                      showQuitModal
-                    }
-                  >
-                    🔤 {hints['first-letter']
-                      ? `Starts with "${hints['first-letter']}"`
-                      : isHardcore
-                        ? `1st Letter (${hardcoreHintsLeft['first-letter']} left)`
-                        : loadingHint === 'first-letter'
-                          ? 'Loading...'
-                          : '1st Letter'}
-                  </button>
-                  <button
-                    type="button"
-                    className={`hint-btn ${isRandomLetterDisabled ? 'revealed' : ''}`}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={handleRandomLetterHint}
-                    disabled={
-                      isRandomLetterDisabled ||
-                      showQuitModal ||
-                      loading
-                    }
-                    title={
-                      isHardcore
-                        ? `Reveal a letter (${randomLetterHintsLeft} left for entire run)`
-                        : allLettersRevealed
-                          ? 'All letters in this word are revealed'
-                          : `Reveal a letter (${randomLetterHintsLeft} left for this word)`
-                    }
-                  >
-                    ✨ {allLettersRevealed
-                      ? 'All Letters Revealed'
-                      : `Reveal Letter (${randomLetterHintsLeft} left)`}
-                  </button>
-                </div>
-
-                {(hints.category || hints.definition || hints['first-letter']) && (
-                  <div className="hint-cards" onMouseDown={(e) => e.preventDefault()}>
-                    {hints.category && (
-                      <div className="hint-card category">
-                        <span className="hint-card-label">Category:</span>
-                        <span className="hint-card-content">{hints.category}</span>
-                      </div>
-                    )}
-                    {hints.definition && (
-                      <div className="hint-card definition">
-                        <span className="hint-card-label">Definition:</span>
-                        <span className="hint-card-content">{hints.definition}</span>
-                      </div>
-                    )}
-                    {hints['first-letter'] && (
-                      <div className="hint-card first-letter">
-                        <span className="hint-card-label">First Letter:</span>
-                        <span className="hint-card-content">
-                          Starts with <strong>{hints['first-letter']}</strong>...
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              <form onSubmit={handleSubmit} className="wordle-form">
-                <div
-                  className={`wordle-row ${isWrong ? 'shake' : ''} ${isInputFlashing ? 'bounce' : ''}`}
-                  role="group"
-                  aria-label="Word letters input"
-                >
-                  {Array.from({ length: currentWord.jumbled.length }).map((_, index) => {
-                    const letter = letters[index] || '';
-                    const isLockedLetter = lockedIndices.includes(index);
-                    const isCorrectPlace =
-                      (allowGreenCheck || isLockedLetter) &&
-                      Boolean(currentWord.answer) &&
-                      Boolean(letter) &&
-                      letter.toLowerCase() === currentWord.answer[index]?.toLowerCase();
-                    const isGreen = isCorrectPlace || isInputFlashing;
-
-                    return (
-                      <input
-                        key={index}
-                        ref={(el) => {
-                          boxRefs.current[index] = el;
-                          if (index === 0) inputRef.current = el;
-                        }}
-                        type="text"
-                        inputMode="text"
-                        maxLength={1}
-                        autoComplete="off"
-                        autoCorrect="off"
-                        autoCapitalize="characters"
-                        spellCheck="false"
-                        id={index === 0 ? 'input' : `input-${index}`}
-                        className={`wordle-box ${letter ? 'has-letter' : ''} ${isGreen ? 'box-correct' : ''} ${isLockedLetter ? 'box-locked' : ''}`}
-                        value={letter}
-                        readOnly={isLockedLetter}
-                        onChange={(e) => handleBoxChange(index, e)}
-                        onKeyDown={(e) => handleBoxKeyDown(index, e)}
-                        onPaste={(e) => handleBoxPaste(index, e)}
-                        onFocus={(e) => e.target.select()}
-                        disabled={showQuitModal}
-                        title={isLockedLetter ? `Revealed letter "${letter}" (Locked)` : undefined}
-                        aria-label={`Letter ${index + 1} of ${currentWord.jumbled.length}${isLockedLetter ? ' (Revealed and Locked)' : ''}`}
-                      />
-                    );
-                  })}
-                </div>
-                <div className="button-group">
-                  <button type="submit" id="submit-btn" disabled={showQuitModal}>
-                    Submit
-                  </button>
-                  <button
-                    type="button"
-                    id="again-btn"
-                    className="secondary-btn"
-                    onClick={handleSkipWord}
-                    disabled={
-                      showQuitModal ||
-                      (isHardcore && hardcoreSkipsLeft <= 0)
-                    }
-                  >
-                    {isHardcore
-                      ? hardcoreSkipsLeft > 0
-                        ? `Skip (${hardcoreSkipsLeft} left)`
-                        : 'No Skips Left'
-                      : isEndlessTimed
-                        ? 'Skip Word (-5s)'
-                        : 'Skip Word'}
-                  </button>
-                  <button
-                    type="button"
-                    className="danger-btn"
-                    onClick={handleRequestQuit}
-                  >
-                    Quit Mode
-                  </button>
-                </div>
-              </form>
-              {skipPenaltyNotice && (
-                <p className="time-penalty-notice">-5 seconds penalty for skip!</p>
-              )}
-              {mode !== 'casual' && streakBrokenNotice && (
-                <p className="streak-notice">Streak reset to 0!</p>
-              )}
-            </>
-          )}
-        </article>
-      )}
-
-      {/* Confirmation Modal Popout with Clock Pausing */}
-      {showQuitModal && (
-        <div className="modal-overlay" role="dialog" aria-modal="true">
-          <div className="modal-box">
-            <span className="modal-paused-tag">Clock Paused</span>
-            <h2 className="modal-title">Quit Current Mode?</h2>
-            <p className="modal-message">
-              {mode !== 'casual' && currentStreak > 0
-                ? `Are you sure you want to quit? Your active streak of ${currentStreak} will be reset.`
-                : 'Are you sure you want to quit and return to mode selection?'}
-            </p>
-            <div className="modal-actions">
-              <button
-                type="button"
-                className="modal-resume-btn"
-                onClick={handleCancelQuit}
-                autoFocus
-              >
-                Resume Game
-              </button>
-              <button
-                type="button"
-                className="secondary-btn modal-quit-btn"
-                onClick={handleConfirmQuit}
-              >
-                Quit Mode
-              </button>
+            <div className="breakdown-summary-stat">
+              <span className="breakdown-summary-label">Total Tries</span>
+              <span className="breakdown-summary-val">{totalTries}</span>
+            </div>
+            <div className="breakdown-summary-stat">
+              <span className="breakdown-summary-label">Avg Tries / Word</span>
+              <span className="breakdown-summary-val">
+                {wordTriesHistory.length > 0
+                  ? (totalTries / wordTriesHistory.length).toFixed(1)
+                  : '0'}
+              </span>
+            </div>
+            <div className="breakdown-summary-stat">
+              <span className="breakdown-summary-label">Accuracy</span>
+              <span className="breakdown-summary-val highlight">{accuracyPercent}%</span>
             </div>
           </div>
-        </div>
-      )}
 
-      {/* Word Tries Breakdown Modal Popout */}
-      {showBreakdownModal && (
-        <div
-          className="modal-overlay"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="breakdown-modal-title"
-          onClick={() => setShowBreakdownModal(false)}
-        >
-          <div
-            className="modal-box breakdown-modal"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="breakdown-modal-header">
-              <div>
-                <h2 id="breakdown-modal-title" className="modal-title">Word Tries Breakdown</h2>
-                <p className="breakdown-subtitle">See how many tries each word took to solve</p>
-              </div>
-              <button
-                type="button"
-                className="modal-close-icon"
-                onClick={() => setShowBreakdownModal(false)}
-                aria-label="Close breakdown"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="breakdown-list">
-              {wordTriesHistory.length === 0 ? (
-                <p className="breakdown-empty">No word attempts recorded this round.</p>
-              ) : (
-                wordTriesHistory.map((item, index) => (
-                  <div
-                    key={`${item.wordId || index}-${index}`}
-                    className={`breakdown-card status-${item.status}`}
-                  >
-                    <div className="breakdown-card-left">
-                      <span className="breakdown-word-index">#{item.wordNumber || index + 1}</span>
-                      <span className="breakdown-word-answer">{item.answer?.toUpperCase()}</span>
-                      {item.difficulty && (
-                        <span className={`breakdown-diff-tag ${item.difficulty}`}>
-                          {item.difficulty}
-                        </span>
-                      )}
-                    </div>
-                    <div className="breakdown-card-right">
-                      <span className="breakdown-tries-badge">
-                        {item.tries} {item.tries === 1 ? 'try' : 'tries'}
-                        {item.status === 'solved' && item.tries === 1 && (
-                          <span className="first-try-star" title="Solved on first try!"> ⭐</span>
-                        )}
-                      </span>
-                      <span className={`breakdown-status-badge ${item.status}`}>
-                        {item.status === 'solved'
-                          ? '✓ Solved'
-                          : item.status === 'skipped'
-                            ? '⤼ Skipped'
-                            : '⏱ Time Up'}
-                      </span>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-
-            <div className="breakdown-summary-footer">
-              <div className="breakdown-summary-stat">
-                <span className="breakdown-summary-label">Words</span>
-                <span className="breakdown-summary-val">{wordTriesHistory.length}</span>
-              </div>
-              <div className="breakdown-summary-stat">
-                <span className="breakdown-summary-label">Total Tries</span>
-                <span className="breakdown-summary-val">{totalTries}</span>
-              </div>
-              <div className="breakdown-summary-stat">
-                <span className="breakdown-summary-label">Avg Tries / Word</span>
-                <span className="breakdown-summary-val">
-                  {wordTriesHistory.length > 0
-                    ? (totalTries / wordTriesHistory.length).toFixed(1)
-                    : '0'}
-                </span>
-              </div>
-              <div className="breakdown-summary-stat">
-                <span className="breakdown-summary-label">Accuracy</span>
-                <span className="breakdown-summary-val highlight">{accuracyPercent}%</span>
-              </div>
-            </div>
-
-            <div className="modal-actions">
-              <button
-                type="button"
-                className="modal-resume-btn"
-                onClick={() => setShowBreakdownModal(false)}
-                autoFocus
-              >
-                Close Breakdown
-              </button>
-            </div>
+          <div className="modal-actions">
+            <button
+              type="button"
+              className="modal-resume-btn"
+              onClick={() => setShowBreakdownModal(false)}
+              autoFocus
+            >
+              Close Breakdown
+            </button>
           </div>
         </div>
-      )}
-    </main>
+      </dialog>
+    </div>
   );
 }
 
