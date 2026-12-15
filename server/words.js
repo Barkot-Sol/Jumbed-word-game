@@ -1,8 +1,53 @@
 /**
  * Dictionary API Word Provider
  * Fetches dynamic words, authentic definitions, and grammatical categories
- * via the Free Dictionary API and Datamuse API, with a robust seed fallback.
+ * via external dictionary APIs configured in .env, with a robust seed fallback.
  */
+
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+// Lightweight .env loader (works regardless of cwd and requires no extra packages)
+function loadLocalEnv() {
+  const __dirname = path.dirname(fileURLToPath(import.meta.url));
+  const candidates = [
+    path.resolve(__dirname, '..', '.env'),
+    path.resolve(__dirname, '.env')
+  ];
+
+  for (const envPath of candidates) {
+    if (!fs.existsSync(envPath)) continue;
+    try {
+      const content = fs.readFileSync(envPath, 'utf8');
+      for (const rawLine of content.split(/\r?\n/)) {
+        const line = rawLine.trim();
+        if (!line || line.startsWith('#')) continue;
+        const eqIdx = line.indexOf('=');
+        if (eqIdx === -1) continue;
+        const key = line.slice(0, eqIdx).trim();
+        let val = line.slice(eqIdx + 1).trim();
+        if (
+          (val.startsWith('"') && val.endsWith('"')) ||
+          (val.startsWith("'") && val.endsWith("'"))
+        ) {
+          val = val.slice(1, -1);
+        }
+        if (key && !(key in process.env)) {
+          process.env[key] = val;
+        }
+      }
+    } catch {
+      // Ignore unreadable env file
+    }
+  }
+}
+
+loadLocalEnv();
+
+const DICTIONARY_API_BASE_URL = (process.env.DICTIONARY_API_BASE_URL || '').trim().replace(/\/+$/, '');
+const DATAMUSE_API_BASE_URL = (process.env.DATAMUSE_API_BASE_URL || '').trim().replace(/\/+$/, '');
+const DICTIONARY_API_KEY = (process.env.DICTIONARY_API_KEY || '').trim();
 
 // Categorized semantic topics for diverse vocabulary and meaningful category hints
 const TOPICS = [
@@ -260,9 +305,16 @@ function parseDatamuseDef(rawDef) {
  * Scans all meanings and definitions to select one that never mentions the target word.
  */
 async function fetchFromFreeDictionary(word) {
+  if (!DICTIONARY_API_BASE_URL) return null;
+
   try {
-    const res = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`, {
-      headers: { 'User-Agent': 'JumbleWordGame/2.0' },
+    const headers = { 'User-Agent': 'JumbleWordGame/2.0' };
+    if (DICTIONARY_API_KEY) {
+      headers.Authorization = `Bearer ${DICTIONARY_API_KEY}`;
+    }
+
+    const res = await fetch(`${DICTIONARY_API_BASE_URL}/${encodeURIComponent(word)}`, {
+      headers,
       signal: AbortSignal.timeout(2500)
     });
 
@@ -306,14 +358,20 @@ async function fetchFromFreeDictionary(word) {
  * Fetch words from the Datamuse Dictionary API with definitions and parts of speech
  */
 async function fetchWordsFromDictionaryApi(difficulty, count = 15) {
+  if (!DATAMUSE_API_BASE_URL) return [];
+
   const config = DIFFICULTY_CONFIG[difficulty] || DIFFICULTY_CONFIG.easy;
   const pattern = config.patterns[Math.floor(Math.random() * config.patterns.length)];
   const topicObj = TOPICS[Math.floor(Math.random() * TOPICS.length)];
 
-  const url = `https://api.datamuse.com/words?topics=${topicObj.topic}&sp=${pattern}&md=dp&max=${count * 4}`;
+  const url = `${DATAMUSE_API_BASE_URL}?topics=${topicObj.topic}&sp=${pattern}&md=dp&max=${count * 4}`;
 
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(3500) });
+    const headers = {};
+    if (DICTIONARY_API_KEY) {
+      headers.Authorization = `Bearer ${DICTIONARY_API_KEY}`;
+    }
+    const res = await fetch(url, { headers, signal: AbortSignal.timeout(3500) });
     if (!res.ok) return [];
 
     const rawWords = await res.json();

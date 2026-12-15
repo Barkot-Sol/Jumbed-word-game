@@ -123,11 +123,16 @@ Jumble-Word-Game-main/
 - **npm** (v8 or higher)
 
 ### Installation
-From the root directory, install all dependencies for both client and server:
-```bash
-npm run install:all
-```
-*(Or manually run `npm install` in both `client/` and `server/`)*
+1. From the root directory, install all dependencies for both client and server:
+   ```bash
+   npm run install:all
+   ```
+   *(Or manually run `npm install` in both `client/` and `server/`)*
+
+2. Copy `.env.example` to `.env` in the root directory and configure your external dictionary API endpoints (`.env` is gitignored so your API configuration stays private when pushing to GitHub):
+   ```bash
+   cp .env.example .env
+   ```
 
 ---
 
