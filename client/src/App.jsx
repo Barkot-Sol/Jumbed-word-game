@@ -110,12 +110,6 @@ const IconStar = ({ size = 13 }) => (
   </svg>
 );
 
-const IconShield = ({ size = 15 }) => (
-  <SvgIcon size={size}>
-    <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
-  </SvgIcon>
-);
-
 const IconChart = ({ size = 15 }) => (
   <SvgIcon size={size}>
     <path d="M3 3v18h18" />
@@ -129,7 +123,7 @@ const IconPanelToggle = ({ collapsed, size = 18 }) => (
   <SvgIcon size={size}>
     <rect width="18" height="18" x="3" y="3" rx="2" />
     <path d="M9 3v18" />
-    {collapsed ? <path d="m14 9 3 3-3 3" /> : <path d="m16 15-3-3 3-3" />}
+    {collapsed ? <path d="m14 9 3 3-3 3" /> : <path d="m16 9-3 3 3 3" />}
   </SvgIcon>
 );
 
@@ -307,8 +301,13 @@ function App() {
   const [streakBrokenNotice, setStreakBrokenNotice] = useState(false);
   const [skipPenaltyNotice, setSkipPenaltyNotice] = useState(false);
 
-  // Collapsible Left Mode Sidebar
+  // Collapsible Left Mode Sidebar & Responsive Overlay Drawer + Hints Pop-Out
   const [isMenuCollapsed, setIsMenuCollapsed] = useState(false);
+  const [isCompactViewport, setIsCompactViewport] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 820px)').matches : false
+  );
+  const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
+  const [showHintsPopout, setShowHintsPopout] = useState(false);
 
   // Quit confirmation & clock pause state
   const [showQuitModal, setShowQuitModal] = useState(false);
@@ -318,10 +317,13 @@ function App() {
   const quitDialogRef = useRef(null);
   const breakdownDialogRef = useRef(null);
   const breakdownPressedOutsideRef = useRef(false);
+  const hintsDialogRef = useRef(null);
+  const hintsPressedOutsideRef = useRef(false);
   const timedCustomId = useId();
   const endlessCustomId = useId();
   const wordCountCustomId = useId();
   const sidebarContentId = useId();
+  const modeDrawerId = useId();
   const timerRef = useRef(null);
   const endTimeRef = useRef(null);
   const pausedRemainingMsRef = useRef(null);
@@ -460,6 +462,7 @@ function App() {
   const handleTimeUp = useCallback(async (wordId) => {
     setIsTimeUp(true);
     setIsWrong(false);
+    setShowHintsPopout(false);
     updateLockedIndices([]);
     updateWordRandomLettersUsed(0);
     endTimeRef.current = null;
@@ -522,6 +525,7 @@ function App() {
       setLoading(true);
       setIsWrong(false);
       setIsTimeUp(false);
+      setShowHintsPopout(false);
       setRevealedAnswer(null);
       updateLetters([]);
       updateLockedIndices([]);
@@ -1533,22 +1537,90 @@ function App() {
     }
   }, [showBreakdownModal]);
 
+  const showHintsSidebar = Boolean(gameStarted && !loading && !isTimeUp && !isRoundComplete && currentWord);
+  const isHintsPopoutOpen = Boolean(showHintsPopout && showHintsSidebar && !showQuitModal && !showBreakdownModal);
+
+  useEffect(() => {
+    const dlg = hintsDialogRef.current;
+    if (!dlg) return;
+    if (isHintsPopoutOpen && !dlg.open) {
+      dlg.showModal();
+    } else if (!isHintsPopoutOpen && dlg.open) {
+      dlg.close();
+    }
+  }, [isHintsPopoutOpen]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const mq = window.matchMedia('(max-width: 820px)');
+    const handleChange = (e) => {
+      setIsCompactViewport(e.matches);
+      if (!e.matches) {
+        setIsMobileDrawerOpen(false);
+      }
+    };
+    mq.addEventListener('change', handleChange);
+    return () => mq.removeEventListener('change', handleChange);
+  }, []);
+
+  useEffect(() => {
+    if (!isCompactViewport || !isMobileDrawerOpen) return undefined;
+    const handleEscape = (e) => {
+      if (e.key === 'Escape') {
+        setIsMobileDrawerOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleEscape);
+    return () => window.removeEventListener('keydown', handleEscape);
+  }, [isCompactViewport, isMobileDrawerOpen]);
+
   // Keep focus on active box when clicking anywhere on website (excluding controls/modals)
   useEffect(() => {
     const handleGlobalClick = (e) => {
-      if (!gameStarted || isTimeUp || isRoundComplete || showQuitModal || showBreakdownModal) return;
-      if (e.target.closest('input, select, textarea, button, dialog')) return;
+      if (
+        !gameStarted ||
+        isTimeUp ||
+        isRoundComplete ||
+        showQuitModal ||
+        showBreakdownModal ||
+        isHintsPopoutOpen ||
+        (isCompactViewport && isMobileDrawerOpen)
+      ) {
+        return;
+      }
+      if (e.target.closest('input, select, textarea, button, dialog, .mode-sidebar')) return;
       focusActiveBox();
     };
 
     window.addEventListener('click', handleGlobalClick);
     return () => window.removeEventListener('click', handleGlobalClick);
-  }, [focusActiveBox, gameStarted, isTimeUp, isRoundComplete, showQuitModal, showBreakdownModal]);
+  }, [
+    focusActiveBox,
+    gameStarted,
+    isTimeUp,
+    isRoundComplete,
+    showQuitModal,
+    showBreakdownModal,
+    isHintsPopoutOpen,
+    isCompactViewport,
+    isMobileDrawerOpen
+  ]);
 
   // Global keydown listener so typing letters, Backspace, or Enter always types into boxes
   useEffect(() => {
     const handleGlobalKeyDown = (e) => {
-      if (!gameStarted || isTimeUp || isRoundComplete || showQuitModal || loading) return;
+      if (
+        !gameStarted ||
+        isTimeUp ||
+        isRoundComplete ||
+        showQuitModal ||
+        showBreakdownModal ||
+        isHintsPopoutOpen ||
+        (isCompactViewport && isMobileDrawerOpen) ||
+        loading
+      ) {
+        return;
+      }
 
       const activeEl = document.activeElement;
       if (activeEl?.classList?.contains('wordle-box')) return;
@@ -1631,7 +1703,20 @@ function App() {
 
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [gameStarted, isTimeUp, isRoundComplete, showQuitModal, loading, letters, isWrong, lockedIndices]);
+  }, [
+    gameStarted,
+    isTimeUp,
+    isRoundComplete,
+    showQuitModal,
+    showBreakdownModal,
+    isHintsPopoutOpen,
+    isCompactViewport,
+    isMobileDrawerOpen,
+    loading,
+    letters,
+    isWrong,
+    lockedIndices
+  ]);
 
   // Timer color severity and display
   const maxDuration = isEndlessTimed
@@ -1694,41 +1779,240 @@ function App() {
     return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
   };
 
-  const showHintsSidebar = Boolean(gameStarted && !loading && !isTimeUp && !isRoundComplete && currentWord);
+  const revealedHintCount = [hints.category, hints.definition, hints['first-letter']].filter(Boolean).length;
+  const hasBelowGameHints = Boolean(
+    hints.category || hints.definition || hints['first-letter'] || loadingHint
+  );
+
+  const renderHintButtons = (closeAfterPress = false) => (
+    <div className="hint-buttons-stack">
+      <button
+        type="button"
+        className={`hint-btn ${hints.category ? 'revealed' : ''}`}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => {
+          handleGetHint('category');
+          if (closeAfterPress) setShowHintsPopout(false);
+        }}
+        disabled={
+          Boolean(hints.category) ||
+          (isHardcore && hardcoreHintsLeft.category <= 0) ||
+          loadingHint === 'category' ||
+          showQuitModal
+        }
+      >
+        {hints.category ? <IconCheck /> : <IconBulb />}
+        <span>
+          {hints.category
+            ? 'Category Revealed'
+            : isHardcore
+              ? `Category (${hardcoreHintsLeft.category})`
+              : loadingHint === 'category'
+                ? 'Loading...'
+                : 'Category'}
+        </span>
+      </button>
+
+      <button
+        type="button"
+        className={`hint-btn ${hints.definition ? 'revealed' : ''}`}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => {
+          handleGetHint('definition');
+          if (closeAfterPress) setShowHintsPopout(false);
+        }}
+        disabled={
+          Boolean(hints.definition) ||
+          (isHardcore && hardcoreHintsLeft.definition <= 0) ||
+          loadingHint === 'definition' ||
+          showQuitModal
+        }
+      >
+        {hints.definition ? <IconCheck /> : <IconBook />}
+        <span>
+          {hints.definition
+            ? 'Definition Revealed'
+            : isHardcore
+              ? `Definition (${hardcoreHintsLeft.definition})`
+              : loadingHint === 'definition'
+                ? 'Loading...'
+                : 'Definition'}
+        </span>
+      </button>
+
+      <button
+        type="button"
+        className={`hint-btn ${hints['first-letter'] ? 'revealed' : ''}`}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => {
+          handleGetHint('first-letter');
+          if (closeAfterPress) setShowHintsPopout(false);
+        }}
+        disabled={
+          Boolean(hints['first-letter']) ||
+          (isHardcore && hardcoreHintsLeft['first-letter'] <= 0) ||
+          loadingHint === 'first-letter' ||
+          showQuitModal
+        }
+      >
+        {hints['first-letter'] ? <IconCheck /> : <IconFirstLetter />}
+        <span>
+          {hints['first-letter']
+            ? `Starts with "${hints['first-letter']}"`
+            : isHardcore
+              ? `1st Letter (${hardcoreHintsLeft['first-letter']})`
+              : loadingHint === 'first-letter'
+                ? 'Loading...'
+                : '1st Letter'}
+        </span>
+      </button>
+
+      <button
+        type="button"
+        className={`hint-btn ${isRandomLetterDisabled ? 'revealed' : ''}`}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => {
+          handleRandomLetterHint();
+          if (closeAfterPress) setShowHintsPopout(false);
+        }}
+        disabled={
+          isRandomLetterDisabled ||
+          showQuitModal ||
+          loading
+        }
+        title={
+          isHardcore
+            ? `Reveal a letter (${randomLetterHintsLeft} left for entire run)`
+            : allLettersRevealed
+              ? 'All letters in this word are revealed'
+              : `Reveal a letter (${randomLetterHintsLeft} left for this word)`
+        }
+      >
+        {allLettersRevealed ? <IconCheck /> : <IconSparkle />}
+        <span>
+          {allLettersRevealed
+            ? 'All Letters Revealed'
+            : `Reveal Letter (${randomLetterHintsLeft})`}
+        </span>
+      </button>
+    </div>
+  );
+
+  const renderRevealedHints = (showLoadingState = false) => {
+    const hasCards = Boolean(hints.category || hints.definition || hints['first-letter']);
+    if (!hasCards && !(showLoadingState && loadingHint)) return null;
+    return (
+      <div className="hint-cards" onMouseDown={(e) => e.preventDefault()}>
+        {hints.category && (
+          <div className="hint-card category">
+            <span className="hint-card-label">Category:</span>
+            <span className="hint-card-content">{hints.category}</span>
+          </div>
+        )}
+        {hints.definition && (
+          <div className="hint-card definition">
+            <span className="hint-card-label">Definition:</span>
+            <span className="hint-card-content">{hints.definition}</span>
+          </div>
+        )}
+        {hints['first-letter'] && (
+          <div className="hint-card first-letter">
+            <span className="hint-card-label">First Letter:</span>
+            <span className="hint-card-content">
+              Starts with <strong>{hints['first-letter']}</strong>
+            </span>
+          </div>
+        )}
+        {showLoadingState && loadingHint && !hints[loadingHint] && (
+          <div className="hint-loading-note" role="status">
+            Loading {loadingHint === 'first-letter' ? 'first letter' : loadingHint} hint...
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div
-      className={`workspace-layout ${isMenuCollapsed ? 'sidebar-collapsed' : ''} ${showHintsSidebar ? 'has-hints-sidebar' : ''}`}
+      className={`workspace-layout ${!isCompactViewport && isMenuCollapsed ? 'sidebar-collapsed' : ''} ${showHintsSidebar ? 'has-hints-sidebar' : ''}`}
     >
-      {/* LEFT COLLAPSIBLE MODE & SETTINGS SIDEBAR */}
+      {/* COMPACT TOP TRIGGER BAR ON NARROW SCREENS (<= 820px): opens Modes & Rules overlay sidebar without pushing content down */}
+      <div className="mode-mobile-bar">
+        <button
+          type="button"
+          className="sidebar-toggle-btn mode-mobile-trigger"
+          aria-expanded={isMobileDrawerOpen}
+          aria-controls={modeDrawerId}
+          onClick={() => setIsMobileDrawerOpen((prev) => !prev)}
+        >
+          <IconPanelToggle collapsed={!isMobileDrawerOpen} size={18} />
+          <span>Modes &amp; Rules</span>
+        </button>
+        <div className="mode-mobile-summary">
+          <span className="mode-mobile-pill">{activeModeBadge}</span>
+          <span className="mode-mobile-pill">{DIFFICULTY_CONFIG[difficulty]?.label}</span>
+          {isHardcore && <span className="mode-mobile-pill hc">HC</span>}
+        </div>
+      </div>
+
+      {isCompactViewport && isMobileDrawerOpen && (
+        <div
+          className="mode-drawer-backdrop"
+          aria-hidden="true"
+          onClick={() => setIsMobileDrawerOpen(false)}
+        />
+      )}
+
+      {/* LEFT COLLAPSIBLE MODE & SETTINGS SIDEBAR (Overlay drawer on <= 820px, sticky sidebar on desktop) */}
       <aside
-        className={`mode-sidebar ${isMenuCollapsed ? 'collapsed' : ''}`}
+        id={modeDrawerId}
+        className={`mode-sidebar ${!isCompactViewport && isMenuCollapsed ? 'collapsed' : ''} ${isCompactViewport && isMobileDrawerOpen ? 'drawer-open' : ''}`}
         aria-label="Game Modes & Settings"
+        aria-hidden={isCompactViewport && !isMobileDrawerOpen ? true : undefined}
+        inert={isCompactViewport && !isMobileDrawerOpen ? true : undefined}
       >
         <div className="sidebar-top">
-          {!isMenuCollapsed && (
-            <div className="sidebar-title-group">
-              <span className="sidebar-kicker">Game Menu</span>
-              <h2 className="sidebar-heading">Modes &amp; Rules</h2>
-            </div>
+          {(isCompactViewport || !isMenuCollapsed) && (
+            <h2 className="sidebar-heading">Modes &amp; Rules</h2>
           )}
           <button
             type="button"
             className="sidebar-toggle-btn"
-            aria-expanded={!isMenuCollapsed}
+            aria-expanded={isCompactViewport ? isMobileDrawerOpen : !isMenuCollapsed}
             aria-controls={sidebarContentId}
-            onClick={() => setIsMenuCollapsed((prev) => !prev)}
-            title={isMenuCollapsed ? 'Expand mode menu' : 'Collapse mode menu'}
+            onClick={() => {
+              if (isCompactViewport) {
+                setIsMobileDrawerOpen(false);
+              } else {
+                setIsMenuCollapsed((prev) => !prev);
+              }
+            }}
+            title={
+              isCompactViewport
+                ? 'Close mode menu'
+                : isMenuCollapsed
+                  ? 'Expand mode menu'
+                  : 'Collapse mode menu'
+            }
           >
-            <IconPanelToggle collapsed={isMenuCollapsed} size={18} />
-            <span className="sidebar-toggle-text">
-              {isMenuCollapsed ? 'Modes' : 'Collapse'}
-            </span>
+            {isCompactViewport ? (
+              <>
+                <IconClose size={16} />
+                <span className="sidebar-toggle-text">Close</span>
+              </>
+            ) : (
+              <>
+                <IconPanelToggle collapsed={isMenuCollapsed} size={18} />
+                <span className="sidebar-toggle-text">
+                  {isMenuCollapsed ? 'Modes' : 'Collapse'}
+                </span>
+              </>
+            )}
           </button>
         </div>
 
-        {/* Compact Rail Summary when Collapsed */}
-        {isMenuCollapsed && (
+        {/* Compact Rail Summary when Collapsed on Desktop */}
+        {!isCompactViewport && isMenuCollapsed && (
           <div className="sidebar-rail-status" aria-hidden="true">
             <span className={`rail-badge mode-${mode}`} title={activeModeBadge}>
               {MODE_CONFIG[mode]?.label?.charAt(0)}
@@ -1748,7 +2032,7 @@ function App() {
         <div
           id={sidebarContentId}
           className="sidebar-content"
-          hidden={isMenuCollapsed}
+          hidden={!isCompactViewport && isMenuCollapsed}
         >
           {isLocked && (
             <div className="sidebar-lock-banner" role="status">
@@ -1940,11 +2224,10 @@ function App() {
               >
                 <div className="hardcore-toggle-info">
                   <span className="hardcore-toggle-title">
-                    <IconShield size={15} />
                     <span>Hardcore Rules</span>
                   </span>
                   <span className="hardcore-toggle-desc">
-                    3 skips • 1 hint ea • +5 pts
+                    3 skips and 1 hint each
                   </span>
                 </div>
                 <span className="hardcore-switch" aria-hidden="true">
@@ -1969,7 +2252,7 @@ function App() {
           <p className="brand-subtitle">
             {gameStarted
               ? activeModeBadge
-              : 'Pick your mode on the left and unscramble away!'}
+              : 'Unscramble the word before time runs out.'}
           </p>
         </header>
 
@@ -1978,27 +2261,25 @@ function App() {
           <section className="stage-section" aria-label="Ready to Play">
             <div className="surface-card lobby-card">
               <div className="lobby-summary-block">
-                <h2 className="lobby-heading">Ready to Scramble?</h2>
-                <div className="launch-summary">
-                  <span className={`summary-pill summary-pill--${mode}`}>{activeModeBadge}</span>
-                  {!isEndlessMode && (
-                    <span className="summary-pill">{targetWordsCount} Words</span>
-                  )}
-                  <span className={`summary-pill summary-pill--diff-${difficulty}`}>
+                <h2 className="lobby-heading">Start a Round</h2>
+                <p className="launch-summary">
+                  <span>{activeModeBadge}</span>
+                  {!isEndlessMode && <span>{targetWordsCount} words</span>}
+                  <span>
                     {DIFFICULTY_CONFIG[difficulty]?.label} ({DIFFICULTY_CONFIG[difficulty]?.desc})
                   </span>
-                  {isHardcore && <span className="summary-pill summary-pill--hc">Hardcore</span>}
-                </div>
+                  {isHardcore && <span className="launch-summary-hc">Hardcore</span>}
+                </p>
               </div>
 
               <div className="lobby-records">
-                <div className="lobby-stat-pill">
-                  <span className="record-label">High Score</span>
+                <div className="lobby-stat-item">
+                  <span className="record-label">High score</span>
                   <span className="record-value">{currentHighScore}</span>
                 </div>
                 {mode !== 'casual' && (
-                  <div className="lobby-stat-pill lobby-stat-pill--teal">
-                    <span className="record-label">Best Streak</span>
+                  <div className="lobby-stat-item">
+                    <span className="record-label">Best streak</span>
                     <span className="record-value record-value--best">{currentBestStreak}</span>
                   </div>
                 )}
@@ -2010,7 +2291,7 @@ function App() {
                 className="start-cta-btn"
                 onClick={handleStartGame}
               >
-                Play Game!
+                Play Game
               </button>
             </div>
           </section>
@@ -2019,26 +2300,26 @@ function App() {
         {/* ACTIVE GAMEPLAY & SUMMARY VIEW IN THE MIDDLE */}
         {gameStarted && (
           <section className="game-view result" aria-label="Gameplay">
-            {/* Live Telemetry Scoreboard */}
+            {/* Unified Live Scoreboard */}
             <div className="scoreboard" aria-label="Scoreboard">
-              <div className="stat-card stat-card--emerald">
+              <div className="stat-card">
                 <span className="stat-label">Score</span>
                 <span className="stat-value score">{score}</span>
               </div>
               {mode !== 'casual' && (
                 <>
-                  <div className={`stat-card stat-card--gold ${currentStreak > 0 ? 'streak-active' : ''}`}>
+                  <div className={`stat-card ${currentStreak > 0 ? 'streak-active' : ''}`}>
                     <span className="stat-label">Streak</span>
                     <span className="stat-value streak">{currentStreak}</span>
                   </div>
-                  <div className="stat-card stat-card--teal">
-                    <span className="stat-label">Best Streak</span>
+                  <div className="stat-card">
+                    <span className="stat-label">Best streak</span>
                     <span className="stat-value best">{currentBestStreak}</span>
                   </div>
                 </>
               )}
-              <div className="stat-card stat-card--plum">
-                <span className="stat-label">High Score</span>
+              <div className="stat-card">
+                <span className="stat-label">High score</span>
                 <span className="stat-value high">{currentHighScore}</span>
               </div>
             </div>
@@ -2047,7 +2328,6 @@ function App() {
             {isHardcore && !isRoundComplete && !isTimeUp && (
               <div className="hardcore-hud" aria-label="Hardcore inventory">
                 <span className="hardcore-hud-title">
-                  <IconShield size={14} />
                   <span>Hardcore Inventory</span>
                 </span>
                 <div className="hardcore-badges">
@@ -2329,6 +2609,18 @@ function App() {
                     </button>
                     <button
                       type="button"
+                      className="hints-popout-trigger"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => setShowHintsPopout(true)}
+                      disabled={showQuitModal}
+                      aria-haspopup="dialog"
+                      aria-expanded={isHintsPopoutOpen}
+                    >
+                      <IconBulb size={16} />
+                      <span>{revealedHintCount > 0 ? `Hints (${revealedHintCount})` : 'Hints'}</span>
+                    </button>
+                    <button
+                      type="button"
                       className="danger-btn quit-action-btn"
                       onClick={handleRequestQuit}
                     >
@@ -2339,11 +2631,22 @@ function App() {
                 </form>
               </div>
             )}
+
+            {/* Revealed Hints Displayed Below Game on <= 1079px Screens */}
+            {!loading && !isTimeUp && !isRoundComplete && currentWord && hasBelowGameHints && (
+              <section className="below-game-hints surface-card" aria-label="Revealed Hints">
+                <div className="below-game-hints-header">
+                  <h2 className="sidebar-heading">Hints</h2>
+                  {isHardcore && <span className="hints-hc-note">Strict run inventory</span>}
+                </div>
+                {renderRevealedHints(true)}
+              </section>
+            )}
           </section>
         )}
       </main>
 
-      {/* RIGHT HINTS SIDEBAR (Visible side-by-side during active gameplay so zero scrolling is needed) */}
+      {/* RIGHT HINTS SIDEBAR (Side-by-side on wide desktop >= 1080px) */}
       {showHintsSidebar && (
         <aside
           className="hints-sidebar surface-card"
@@ -2351,137 +2654,62 @@ function App() {
           onMouseDown={(e) => e.preventDefault()}
         >
           <div className="hints-sidebar-header">
-            <span className="sidebar-kicker">Need a Clue?</span>
             <h2 className="sidebar-heading">Hints</h2>
-            {isHardcore && <span className="hints-hc-note">Strict Run Inventory</span>}
+            {isHardcore && <span className="hints-hc-note">Strict run inventory</span>}
           </div>
 
-          <div className="hint-buttons-stack">
-            <button
-              type="button"
-              className={`hint-btn hint-btn--teal ${hints.category ? 'revealed' : ''}`}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => handleGetHint('category')}
-              disabled={
-                Boolean(hints.category) ||
-                (isHardcore && hardcoreHintsLeft.category <= 0) ||
-                loadingHint === 'category' ||
-                showQuitModal
-              }
-            >
-              {hints.category ? <IconCheck /> : <IconBulb />}
-              <span>
-                {hints.category
-                  ? 'Category Revealed'
-                  : isHardcore
-                    ? `Category (${hardcoreHintsLeft.category})`
-                    : loadingHint === 'category'
-                      ? 'Loading...'
-                      : 'Category'}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              className={`hint-btn hint-btn--plum ${hints.definition ? 'revealed' : ''}`}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => handleGetHint('definition')}
-              disabled={
-                Boolean(hints.definition) ||
-                (isHardcore && hardcoreHintsLeft.definition <= 0) ||
-                loadingHint === 'definition' ||
-                showQuitModal
-              }
-            >
-              {hints.definition ? <IconCheck /> : <IconBook />}
-              <span>
-                {hints.definition
-                  ? 'Definition Revealed'
-                  : isHardcore
-                    ? `Definition (${hardcoreHintsLeft.definition})`
-                    : loadingHint === 'definition'
-                      ? 'Loading...'
-                      : 'Definition'}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              className={`hint-btn hint-btn--gold ${hints['first-letter'] ? 'revealed' : ''}`}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => handleGetHint('first-letter')}
-              disabled={
-                Boolean(hints['first-letter']) ||
-                (isHardcore && hardcoreHintsLeft['first-letter'] <= 0) ||
-                loadingHint === 'first-letter' ||
-                showQuitModal
-              }
-            >
-              {hints['first-letter'] ? <IconCheck /> : <IconFirstLetter />}
-              <span>
-                {hints['first-letter']
-                  ? `Starts with "${hints['first-letter']}"`
-                  : isHardcore
-                    ? `1st Letter (${hardcoreHintsLeft['first-letter']})`
-                    : loadingHint === 'first-letter'
-                      ? 'Loading...'
-                      : '1st Letter'}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              className={`hint-btn hint-btn--emerald ${isRandomLetterDisabled ? 'revealed' : ''}`}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={handleRandomLetterHint}
-              disabled={
-                isRandomLetterDisabled ||
-                showQuitModal ||
-                loading
-              }
-              title={
-                isHardcore
-                  ? `Reveal a letter (${randomLetterHintsLeft} left for entire run)`
-                  : allLettersRevealed
-                    ? 'All letters in this word are revealed'
-                    : `Reveal a letter (${randomLetterHintsLeft} left for this word)`
-              }
-            >
-              {allLettersRevealed ? <IconCheck /> : <IconSparkle />}
-              <span>
-                {allLettersRevealed
-                  ? 'All Letters Revealed'
-                  : `Reveal Letter (${randomLetterHintsLeft})`}
-              </span>
-            </button>
-          </div>
-
-          {(hints.category || hints.definition || hints['first-letter']) && (
-            <div className="hint-cards" onMouseDown={(e) => e.preventDefault()}>
-              {hints.category && (
-                <div className="hint-card category">
-                  <span className="hint-card-label">Category:</span>
-                  <span className="hint-card-content">{hints.category}</span>
-                </div>
-              )}
-              {hints.definition && (
-                <div className="hint-card definition">
-                  <span className="hint-card-label">Definition:</span>
-                  <span className="hint-card-content">{hints.definition}</span>
-                </div>
-              )}
-              {hints['first-letter'] && (
-                <div className="hint-card first-letter">
-                  <span className="hint-card-label">First Letter:</span>
-                  <span className="hint-card-content">
-                    Starts with <strong>{hints['first-letter']}</strong>
-                  </span>
-                </div>
-              )}
-            </div>
-          )}
+          {renderHintButtons(false)}
+          {renderRevealedHints(false)}
         </aside>
       )}
+
+      {/* Native <dialog>: Hints Pop-Out (for <= 1079px screens; closes automatically after a hint is pressed) */}
+      <dialog
+        ref={hintsDialogRef}
+        className="app-dialog app-dialog--hints"
+        closedby="any"
+        aria-labelledby="hints-dialog-title"
+        onCancel={(e) => {
+          e.preventDefault();
+          setShowHintsPopout(false);
+        }}
+        onClose={() => {
+          if (showHintsPopout) setShowHintsPopout(false);
+        }}
+        onPointerDown={(e) => {
+          if (hintsDialogRef.current) {
+            hintsPressedOutsideRef.current = isOutsideDialog(e, hintsDialogRef.current);
+          }
+        }}
+        onPointerUp={(e) => {
+          if (
+            hintsPressedOutsideRef.current &&
+            hintsDialogRef.current &&
+            isOutsideDialog(e, hintsDialogRef.current)
+          ) {
+            setShowHintsPopout(false);
+          }
+          hintsPressedOutsideRef.current = false;
+        }}
+      >
+        <div className="dialog-body dialog-body--hints">
+          <div className="breakdown-modal-header">
+            <div>
+              <h2 id="hints-dialog-title" className="sidebar-heading">Hints</h2>
+              {isHardcore && <span className="hints-hc-note">Strict run inventory</span>}
+            </div>
+            <button
+              type="button"
+              className="modal-close-icon"
+              onClick={() => setShowHintsPopout(false)}
+              aria-label="Close hints"
+            >
+              <IconClose size={20} />
+            </button>
+          </div>
+          {renderHintButtons(true)}
+        </div>
+      </dialog>
 
       {/* Native <dialog>: Quit Confirmation with Clock Pausing */}
       <dialog
