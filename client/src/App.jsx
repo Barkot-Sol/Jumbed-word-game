@@ -314,8 +314,10 @@ function App() {
 
   const inputRef = useRef(null);
   const arenaCardRef = useRef(null);
+  const wordleRowRef = useRef(null);
   const lastCenteredWordKeyRef = useRef(null);
   const pendingHintRecenterRef = useRef(false);
+  const recenterTimeoutRef = useRef(null);
   const boxRefs = useRef([]);
   const quitDialogRef = useRef(null);
   const breakdownDialogRef = useRef(null);
@@ -427,18 +429,66 @@ function App() {
   // User is locked in settings while a game is actively running
   const isLocked = gameStarted && !isTimeUp && !isRoundComplete;
 
-  // Center the active game area on mobile viewports so the letter boxes stay in view
-  const centerGameArea = useCallback(() => {
-    if (!isCompactViewport || !arenaCardRef.current) return;
+  // Center the active game area on mobile/compact viewports (<= 1079px) using visualViewport
+  // so the letter boxes stay centered even when the soft keyboard or below-game hints resize the page.
+  const shouldCenterGameArea = useCallback(
+    () =>
+      isCompactViewport ||
+      (typeof window !== 'undefined' && window.matchMedia('(max-width: 1079px)').matches),
+    [isCompactViewport]
+  );
+
+  const performCenterScroll = useCallback(() => {
+    const cardEl = arenaCardRef.current;
+    const rowEl = wordleRowRef.current;
+    if (!cardEl && !rowEl) return;
+
+    const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+    const viewportHeight = vv ? vv.height : window.innerHeight;
+    const viewportOffsetTop = vv ? vv.offsetTop : 0;
+
+    const cardRect = cardEl?.getBoundingClientRect();
+    const rowRect = rowEl?.getBoundingClientRect();
+    const useCard = Boolean(cardRect && cardRect.height <= viewportHeight - 16);
+    const rect = useCard ? cardRect : (rowRect || cardRect);
+    if (!rect) return;
+
+    const targetTopInDoc = rect.top + window.scrollY;
+    const desiredScrollY = Math.max(
+      0,
+      targetTopInDoc - viewportOffsetTop - (viewportHeight - rect.height) / 2
+    );
+
     const prefersReducedMotion =
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    arenaCardRef.current.scrollIntoView({
-      behavior: prefersReducedMotion ? 'auto' : 'smooth',
-      block: 'center',
-      inline: 'nearest'
+    window.scrollTo({
+      top: desiredScrollY,
+      behavior: prefersReducedMotion ? 'auto' : 'smooth'
     });
-  }, [isCompactViewport]);
+  }, []);
+
+  const centerGameArea = useCallback(() => {
+    if (!shouldCenterGameArea()) return;
+    performCenterScroll();
+
+    // Re-center once after soft keyboard animation / hint card render settles
+    if (recenterTimeoutRef.current) {
+      clearTimeout(recenterTimeoutRef.current);
+    }
+    recenterTimeoutRef.current = setTimeout(() => {
+      recenterTimeoutRef.current = null;
+      performCenterScroll();
+    }, 280);
+  }, [shouldCenterGameArea, performCenterScroll]);
+
+  useEffect(() => {
+    return () => {
+      if (recenterTimeoutRef.current) {
+        clearTimeout(recenterTimeoutRef.current);
+      }
+    };
+  }, []);
 
   // Helper to focus the current active/empty letter box (or the end of the word when full or requested)
   const focusActiveBox = useCallback((preferEnd = false, { preventScroll = false } = {}) => {
@@ -630,7 +680,7 @@ function App() {
       if (!lockedIndicesRef.current.includes(0)) {
         updateLockedIndices([...lockedIndicesRef.current, 0]);
       }
-      focusActiveBox(false, { preventScroll: isCompactViewport });
+      focusActiveBox(false, { preventScroll: shouldCenterGameArea() });
       centerGameArea();
       return;
     }
@@ -691,7 +741,7 @@ function App() {
     } finally {
       setLoadingHint(null);
       setTimeout(() => {
-        focusActiveBox(false, { preventScroll: isCompactViewport });
+        focusActiveBox(false, { preventScroll: shouldCenterGameArea() });
         centerGameArea();
       }, 50);
     }
@@ -776,7 +826,7 @@ function App() {
     toastTimeoutRef.current = setTimeout(() => setSuccessToast(null), 2000);
 
     setTimeout(() => {
-      focusActiveBox(false, { preventScroll: isCompactViewport });
+      focusActiveBox(false, { preventScroll: shouldCenterGameArea() });
       centerGameArea();
     }, 50);
   };
@@ -963,10 +1013,10 @@ function App() {
     const wordKey = `${currentWord.id ?? currentWord.jumbled}-${currentWordNumber}`;
     const isNewWord = lastCenteredWordKeyRef.current !== wordKey;
 
-    if (isCompactViewport) {
+    if (shouldCenterGameArea()) {
       if (isNewWord) {
-        lastCenteredWordKeyRef.current = wordKey;
         const rafId = requestAnimationFrame(() => {
+          lastCenteredWordKeyRef.current = wordKey;
           targetEl?.focus({ preventScroll: true });
           centerGameArea();
         });
@@ -985,7 +1035,7 @@ function App() {
     isTimeUp,
     isRoundComplete,
     showQuitModal,
-    isCompactViewport,
+    shouldCenterGameArea,
     centerGameArea
   ]);
 
@@ -1588,20 +1638,20 @@ function App() {
   useEffect(() => {
     const dlg = hintsDialogRef.current;
     if (!dlg) return;
-    if (isHintsPopoutOpen && !dlg.open) {
-      dlg.showModal();
-    } else if (!isHintsPopoutOpen && dlg.open) {
-      dlg.close();
+    if (isHintsPopoutOpen) {
+      if (!dlg.open) dlg.showModal();
+    } else {
+      if (dlg.open) dlg.close();
       if (pendingHintRecenterRef.current) {
-        pendingHintRecenterRef.current = false;
         const rafId = requestAnimationFrame(() => {
-          focusActiveBox(false, { preventScroll: isCompactViewport });
+          pendingHintRecenterRef.current = false;
+          focusActiveBox(false, { preventScroll: shouldCenterGameArea() });
           centerGameArea();
         });
         return () => cancelAnimationFrame(rafId);
       }
     }
-  }, [isHintsPopoutOpen, isCompactViewport, focusActiveBox, centerGameArea]);
+  }, [isHintsPopoutOpen, shouldCenterGameArea, focusActiveBox, centerGameArea]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
@@ -2597,6 +2647,7 @@ function App() {
                 {/* Letter Boxes Input & Action Buttons */}
                 <form onSubmit={handleSubmit} className="wordle-form">
                   <div
+                    ref={wordleRowRef}
                     className={`wordle-row ${isWrong ? 'shake' : ''} ${isInputFlashing ? 'bounce' : ''}`}
                     style={{ '--word-len': currentWord.jumbled.length }}
                     role="group"
