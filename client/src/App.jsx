@@ -313,6 +313,9 @@ function App() {
   const [showQuitModal, setShowQuitModal] = useState(false);
 
   const inputRef = useRef(null);
+  const arenaCardRef = useRef(null);
+  const lastCenteredWordKeyRef = useRef(null);
+  const pendingHintRecenterRef = useRef(false);
   const boxRefs = useRef([]);
   const quitDialogRef = useRef(null);
   const breakdownDialogRef = useRef(null);
@@ -424,8 +427,21 @@ function App() {
   // User is locked in settings while a game is actively running
   const isLocked = gameStarted && !isTimeUp && !isRoundComplete;
 
+  // Center the active game area on mobile viewports so the letter boxes stay in view
+  const centerGameArea = useCallback(() => {
+    if (!isCompactViewport || !arenaCardRef.current) return;
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    arenaCardRef.current.scrollIntoView({
+      behavior: prefersReducedMotion ? 'auto' : 'smooth',
+      block: 'center',
+      inline: 'nearest'
+    });
+  }, [isCompactViewport]);
+
   // Helper to focus the current active/empty letter box (or the end of the word when full or requested)
-  const focusActiveBox = useCallback((preferEnd = false) => {
+  const focusActiveBox = useCallback((preferEnd = false, { preventScroll = false } = {}) => {
     if (!gameStarted || isTimeUp || isRoundComplete || showQuitModal) return;
     const currentLetters = lettersRef.current;
     const currentLocked = lockedIndicesRef.current;
@@ -449,7 +465,7 @@ function App() {
 
     const targetEl = boxRefs.current[targetIdx] || inputRef.current;
     if (targetEl) {
-      targetEl.focus();
+      targetEl.focus(preventScroll ? { preventScroll: true } : undefined);
       targetEl.select?.();
     }
   }, [gameStarted, isTimeUp, isRoundComplete, showQuitModal]);
@@ -593,9 +609,6 @@ function App() {
       updateLetters(Array(len).fill(''));
       updateLockedIndices([]);
       updateWordRandomLettersUsed(0);
-      setTimeout(() => {
-        boxRefs.current[0]?.focus();
-      }, 50);
     } else {
       updateLetters([]);
       updateLockedIndices([]);
@@ -617,7 +630,8 @@ function App() {
       if (!lockedIndicesRef.current.includes(0)) {
         updateLockedIndices([...lockedIndicesRef.current, 0]);
       }
-      focusActiveBox();
+      focusActiveBox(false, { preventScroll: isCompactViewport });
+      centerGameArea();
       return;
     }
 
@@ -677,8 +691,9 @@ function App() {
     } finally {
       setLoadingHint(null);
       setTimeout(() => {
-        focusActiveBox();
-      }, 20);
+        focusActiveBox(false, { preventScroll: isCompactViewport });
+        centerGameArea();
+      }, 50);
     }
   };
 
@@ -761,13 +776,8 @@ function App() {
     toastTimeoutRef.current = setTimeout(() => setSuccessToast(null), 2000);
 
     setTimeout(() => {
-      const nextEmpty = currentLetters.findIndex(
-        (l, idx) => !l && !nextLocked.includes(idx)
-      );
-      if (nextEmpty !== -1 && boxRefs.current[nextEmpty]) {
-        boxRefs.current[nextEmpty].focus();
-        boxRefs.current[nextEmpty].select?.();
-      }
+      focusActiveBox(false, { preventScroll: isCompactViewport });
+      centerGameArea();
     }, 50);
   };
 
@@ -834,6 +844,7 @@ function App() {
     setRevealedAnswer(null);
     setCurrentWord(null);
     currentWordRef.current = null;
+    lastCenteredWordKeyRef.current = null;
     updateLetters([]);
     updateLockedIndices([]);
     updateWordRandomLettersUsed(0);
@@ -893,6 +904,7 @@ function App() {
     setShowBreakdownModal(false);
     updateLockedIndices([]);
     updateWordRandomLettersUsed(0);
+    lastCenteredWordKeyRef.current = null;
     await fetchNewWord(mode, difficulty, true);
   };
 
@@ -930,15 +942,52 @@ function App() {
     setShowBreakdownModal(false);
     updateLockedIndices([]);
     updateWordRandomLettersUsed(0);
+    lastCenteredWordKeyRef.current = null;
     await fetchNewWord(mode, difficulty, true);
   };
 
-  // Focus input when a new word is displayed or user plays again
+  // Focus input (and center the game area on mobile) when a new word finishes loading
   useEffect(() => {
-    if (gameStarted && !isTimeUp && !isRoundComplete && !showQuitModal && inputRef.current) {
-      inputRef.current.focus();
+    if (
+      !gameStarted ||
+      loading ||
+      isTimeUp ||
+      isRoundComplete ||
+      showQuitModal ||
+      !currentWord
+    ) {
+      return;
     }
-  }, [currentWord, gameStarted, isTimeUp, isRoundComplete, showQuitModal]);
+
+    const targetEl = inputRef.current || boxRefs.current[0];
+    const wordKey = `${currentWord.id ?? currentWord.jumbled}-${currentWordNumber}`;
+    const isNewWord = lastCenteredWordKeyRef.current !== wordKey;
+
+    if (isCompactViewport) {
+      if (isNewWord) {
+        lastCenteredWordKeyRef.current = wordKey;
+        const rafId = requestAnimationFrame(() => {
+          targetEl?.focus({ preventScroll: true });
+          centerGameArea();
+        });
+        return () => cancelAnimationFrame(rafId);
+      }
+      targetEl?.focus({ preventScroll: true });
+      return;
+    }
+
+    targetEl?.focus();
+  }, [
+    currentWord,
+    currentWordNumber,
+    gameStarted,
+    loading,
+    isTimeUp,
+    isRoundComplete,
+    showQuitModal,
+    isCompactViewport,
+    centerGameArea
+  ]);
 
   // Handle typing and auto-advancing across Wordle letter boxes (skipping locked boxes)
   const handleBoxChange = (index, e) => {
@@ -1543,8 +1592,16 @@ function App() {
       dlg.showModal();
     } else if (!isHintsPopoutOpen && dlg.open) {
       dlg.close();
+      if (pendingHintRecenterRef.current) {
+        pendingHintRecenterRef.current = false;
+        const rafId = requestAnimationFrame(() => {
+          focusActiveBox(false, { preventScroll: isCompactViewport });
+          centerGameArea();
+        });
+        return () => cancelAnimationFrame(rafId);
+      }
     }
-  }, [isHintsPopoutOpen]);
+  }, [isHintsPopoutOpen, isCompactViewport, focusActiveBox, centerGameArea]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
@@ -1787,6 +1844,7 @@ function App() {
         className={`hint-btn ${hints.category ? 'revealed' : ''}`}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => {
+          if (closeAfterPress) pendingHintRecenterRef.current = true;
           handleGetHint('category');
           if (closeAfterPress) setShowHintsPopout(false);
         }}
@@ -1814,6 +1872,7 @@ function App() {
         className={`hint-btn ${hints.definition ? 'revealed' : ''}`}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => {
+          if (closeAfterPress) pendingHintRecenterRef.current = true;
           handleGetHint('definition');
           if (closeAfterPress) setShowHintsPopout(false);
         }}
@@ -1841,6 +1900,7 @@ function App() {
         className={`hint-btn ${hints['first-letter'] ? 'revealed' : ''}`}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => {
+          if (closeAfterPress) pendingHintRecenterRef.current = true;
           handleGetHint('first-letter');
           if (closeAfterPress) setShowHintsPopout(false);
         }}
@@ -1868,6 +1928,7 @@ function App() {
         className={`hint-btn ${isRandomLetterDisabled ? 'revealed' : ''}`}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => {
+          if (closeAfterPress) pendingHintRecenterRef.current = true;
           handleRandomLetterHint();
           if (closeAfterPress) setShowHintsPopout(false);
         }}
@@ -2458,7 +2519,7 @@ function App() {
 
             {/* Active Word Puzzle Arena Card */}
             {!loading && !isTimeUp && !isRoundComplete && currentWord && (
-              <div className="surface-card arena-card">
+              <div ref={arenaCardRef} className="surface-card arena-card">
                 {/* Word Progress & Difficulty Badges */}
                 <div className="arena-badges-row">
                   <span className={`progress-badge ${isEndlessMode ? 'endless' : ''}`}>
