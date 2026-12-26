@@ -401,12 +401,8 @@ function App() {
     [mode, endlessTimerOption, getEndlessInitialDuration, getTimedDuration]
   );
 
-  // Active difficulty for word and hints calculation
-  const activeWordDiff = currentWord?.difficulty || (difficulty === 'random' ? 'medium' : difficulty);
-  const isEasyOrMed = activeWordDiff === 'easy' || activeWordDiff === 'medium';
-
-  // Green check mark allowed in casual mode for all difficulties, or in easy/medium for non-hardcore timed modes
-  const allowGreenCheck = mode === 'casual' || (!isHardcore && isEasyOrMed);
+  // Green check mark shown for all modes and difficulties unless in Hardcore mode
+  const allowGreenCheck = !isHardcore;
 
   // Maximum reveal letter hints allowed per word for standard play (reverted back to 2)
   const maxRandomLettersForWord = 2;
