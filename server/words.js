@@ -355,71 +355,105 @@ async function fetchFromFreeDictionary(word) {
 }
 
 /**
- * Fetch words from the Datamuse Dictionary API with definitions and parts of speech
+ * Shuffle an array using Fisher-Yates (returns a new array)
+ */
+function shuffleArray(items) {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+/**
+ * Fetch words from the Datamuse Dictionary API with definitions and parts of speech.
+ * Tries multiple shuffled topic/pattern combinations and a larger candidate limit
+ * so pools replenish reliably with unseen words.
  */
 async function fetchWordsFromDictionaryApi(difficulty, count = 15) {
   if (!DATAMUSE_API_BASE_URL) return [];
 
   const config = DIFFICULTY_CONFIG[difficulty] || DIFFICULTY_CONFIG.easy;
-  const pattern = config.patterns[Math.floor(Math.random() * config.patterns.length)];
-  const topicObj = TOPICS[Math.floor(Math.random() * TOPICS.length)];
+  const headers = {};
+  if (DICTIONARY_API_KEY) {
+    headers.Authorization = `Bearer ${DICTIONARY_API_KEY}`;
+  }
 
-  const url = `${DATAMUSE_API_BASE_URL}?topics=${topicObj.topic}&sp=${pattern}&md=dp&max=${count * 4}`;
+  const results = [];
+  const batchSeen = new Set();
 
-  try {
-    const headers = {};
-    if (DICTIONARY_API_KEY) {
-      headers.Authorization = `Bearer ${DICTIONARY_API_KEY}`;
-    }
-    const res = await fetch(url, { headers, signal: AbortSignal.timeout(3500) });
-    if (!res.ok) return [];
+  // Build shuffled (topic, pattern) combinations and try up to 4 queries per replenish
+  const topicOrder = shuffleArray(TOPICS);
+  const maxAttempts = 4;
 
-    const rawWords = await res.json();
-    const validCandidates = rawWords.filter((w) => {
-      const word = w.word;
-      return (
-        /^[a-z]+$/i.test(word) &&
-        word.length >= config.minLen &&
-        word.length <= config.maxLen &&
-        w.defs &&
-        w.defs.length > 0 &&
-        (w.score || 0) > 1000
-      );
-    });
+  for (let attempt = 0; attempt < maxAttempts && results.length < count; attempt++) {
+    const topicObj = topicOrder[attempt % topicOrder.length];
+    const pattern = config.patterns[Math.floor(Math.random() * config.patterns.length)];
+    const url = `${DATAMUSE_API_BASE_URL}?topics=${topicObj.topic}&sp=${pattern}&md=dp&max=200`;
 
-    const results = [];
-    for (const item of validCandidates) {
-      if (results.length >= count) break;
-      const word = item.word.toLowerCase();
-      if (usedWordsSet.has(word)) continue;
+    try {
+      const res = await fetch(url, { headers, signal: AbortSignal.timeout(3500) });
+      if (!res.ok) continue;
 
-      // Scan all returned definitions and pick the first one that does not mention the word itself
-      let chosenParsed = null;
-      for (const rawDef of item.defs) {
-        const parsed = parseDatamuseDef(rawDef);
-        if (parsed.definition && !definitionMentionsWord(parsed.definition, word)) {
-          chosenParsed = parsed;
-          break;
-        }
+      const rawWords = await res.json();
+      if (!Array.isArray(rawWords)) continue;
+
+      const isMatchingWord = (w, minScore) => {
+        const word = w.word;
+        return (
+          /^[a-z]+$/i.test(word) &&
+          word.length >= config.minLen &&
+          word.length <= config.maxLen &&
+          w.defs &&
+          w.defs.length > 0 &&
+          (w.score || 0) > minScore
+        );
+      };
+
+      // Prefer common words (score > 1000); fall back to score > 250 if needed
+      let validCandidates = shuffleArray(rawWords.filter((w) => isMatchingWord(w, 1000)));
+      if (validCandidates.length < count - results.length) {
+        const extra = shuffleArray(
+          rawWords.filter((w) => isMatchingWord(w, 250) && (w.score || 0) <= 1000)
+        );
+        validCandidates = validCandidates.concat(extra);
       }
 
-      if (!chosenParsed) continue;
+      for (const item of validCandidates) {
+        if (results.length >= count) break;
+        const word = item.word.toLowerCase();
+        if (usedWordsSet.has(word) || batchSeen.has(word)) continue;
 
-      results.push({
-        answer: word,
-        difficulty,
-        category: `${chosenParsed.partOfSpeech} • ${topicObj.label}`,
-        definition: chosenParsed.definition,
-        partOfSpeech: chosenParsed.partOfSpeech,
-        source: 'dictionary_api'
-      });
+        // Scan all returned definitions and pick the first one that does not mention the word itself
+        let chosenParsed = null;
+        for (const rawDef of item.defs) {
+          const parsed = parseDatamuseDef(rawDef);
+          if (parsed.definition && !definitionMentionsWord(parsed.definition, word)) {
+            chosenParsed = parsed;
+            break;
+          }
+        }
+
+        if (!chosenParsed) continue;
+
+        batchSeen.add(word);
+        results.push({
+          answer: word,
+          difficulty,
+          category: `${chosenParsed.partOfSpeech} • ${topicObj.label}`,
+          definition: chosenParsed.definition,
+          partOfSpeech: chosenParsed.partOfSpeech,
+          source: 'dictionary_api'
+        });
+      }
+    } catch (err) {
+      console.error('Dictionary API fetch error:', err.message);
+      break;
     }
-
-    return results;
-  } catch (err) {
-    console.error('Dictionary API fetch error:', err.message);
-    return [];
   }
+
+  return results;
 }
 
 // Comprehensive seed dictionary bank with authentic definitions
@@ -754,7 +788,11 @@ const SEED_WORDS = [
 let nextWordId = 1;
 const activeWordsMap = new Map();
 const usedWordsSet = new Set();
-const isReplenishing = { easy: false, medium: false, hard: false };
+const recentlyServedWords = [];
+const MAX_RECENTLY_SERVED = 500;
+const replenishPromises = { easy: null, medium: null, hard: null };
+const replenishCooldownUntil = { easy: 0, medium: 0, hard: 0 };
+const REPLENISH_EMPTY_COOLDOWN_MS = 15000;
 
 // Word pools organized by difficulty
 const wordPools = {
@@ -762,6 +800,19 @@ const wordPools = {
   medium: [],
   hard: []
 };
+
+function recordRecentlyServed(word) {
+  const clean = (word || '').toLowerCase();
+  if (!clean) return;
+  const idx = recentlyServedWords.indexOf(clean);
+  if (idx !== -1) {
+    recentlyServedWords.splice(idx, 1);
+  }
+  recentlyServedWords.push(clean);
+  if (recentlyServedWords.length > MAX_RECENTLY_SERVED) {
+    recentlyServedWords.splice(0, recentlyServedWords.length - MAX_RECENTLY_SERVED);
+  }
+}
 
 // Initialize seed words into pools
 function initializePools() {
@@ -776,25 +827,41 @@ function initializePools() {
 initializePools();
 
 /**
- * Replenish pool for a given difficulty from the Dictionary API in the background
+ * Replenish pool for a given difficulty from the Dictionary API.
+ * Shares any in-flight promise so callers can reliably await fresh words.
  */
-async function replenishPool(difficulty) {
-  if (isReplenishing[difficulty]) return;
-  isReplenishing[difficulty] = true;
-
-  try {
-    const fetchedWords = await fetchWordsFromDictionaryApi(difficulty, 15);
-    for (const w of fetchedWords) {
-      if (!usedWordsSet.has(w.answer)) {
-        usedWordsSet.add(w.answer);
-        wordPools[difficulty].push(w);
-      }
-    }
-  } catch (err) {
-    console.error(`Error replenishing ${difficulty} pool:`, err.message);
-  } finally {
-    isReplenishing[difficulty] = false;
+function replenishPool(difficulty) {
+  if (replenishPromises[difficulty]) {
+    return replenishPromises[difficulty];
   }
+  if (Date.now() < replenishCooldownUntil[difficulty]) {
+    return Promise.resolve();
+  }
+
+  const promise = (async () => {
+    try {
+      const fetchedWords = await fetchWordsFromDictionaryApi(difficulty, 15);
+      let added = 0;
+      for (const w of fetchedWords) {
+        if (!usedWordsSet.has(w.answer)) {
+          usedWordsSet.add(w.answer);
+          wordPools[difficulty].push(w);
+          added++;
+        }
+      }
+      if (added === 0) {
+        replenishCooldownUntil[difficulty] = Date.now() + REPLENISH_EMPTY_COOLDOWN_MS;
+      }
+    } catch (err) {
+      console.error(`Error replenishing ${difficulty} pool:`, err.message);
+      replenishCooldownUntil[difficulty] = Date.now() + REPLENISH_EMPTY_COOLDOWN_MS;
+    } finally {
+      replenishPromises[difficulty] = null;
+    }
+  })();
+
+  replenishPromises[difficulty] = promise;
+  return promise;
 }
 
 // Kick off initial background pool expansion on startup
@@ -806,37 +873,112 @@ async function replenishPool(difficulty) {
   ]);
 })();
 
+function pickRandomUnseenIndex(list, excludeSet, recentSet) {
+  const unseenNotRecent = [];
+  const unseen = [];
+  for (let i = 0; i < list.length; i++) {
+    const ans = list[i].answer.toLowerCase();
+    if (!excludeSet.has(ans)) {
+      unseen.push(i);
+      if (!recentSet.has(ans)) {
+        unseenNotRecent.push(i);
+      }
+    }
+  }
+  const preferred = unseenNotRecent.length > 0 ? unseenNotRecent : unseen;
+  if (preferred.length === 0) return -1;
+  return preferred[Math.floor(Math.random() * preferred.length)];
+}
+
+function pickLeastRecentlyUsed(candidates, orderedExclude, orderedRecent) {
+  if (candidates.length === 0) return null;
+  let best = candidates[0];
+  let bestScore = Infinity;
+
+  for (const item of candidates) {
+    const ans = item.answer.toLowerCase();
+    const excludeIdx = orderedExclude.lastIndexOf(ans);
+    const recentIdx = orderedRecent.lastIndexOf(ans);
+    // Lower index = seen longer ago (prefer unseen or oldest seen)
+    const recencyRank = Math.max(excludeIdx, recentIdx);
+    if (recencyRank < bestScore) {
+      bestScore = recencyRank;
+      best = item;
+    }
+  }
+
+  return best;
+}
+
 /**
- * Get a random jumbled word from the Dictionary API pool
+ * Get a random jumbled word without repeating words already seen in the session/run.
+ * Falls back to the least-recently-used word only if every word in the difficulty is exhausted.
  */
-export async function getRandomWord(difficulty = null) {
-  let targetDiff = (difficulty || '').toLowerCase();
-  if (targetDiff === 'random' || !['easy', 'medium', 'hard'].includes(targetDiff)) {
-    const diffs = ['easy', 'medium', 'hard'];
-    targetDiff = diffs[Math.floor(Math.random() * diffs.length)];
+export async function getRandomWord(difficulty = null, excludeWords = []) {
+  const rawExclude = Array.isArray(excludeWords) ? excludeWords : [];
+  const orderedExclude = rawExclude
+    .filter((w) => typeof w === 'string' && w.trim())
+    .map((w) => w.trim().toLowerCase());
+  const excludeSet = new Set(orderedExclude);
+  const recentSet = new Set(recentlyServedWords);
+
+  const normalizedDiff = (difficulty || '').toLowerCase();
+  const isRandomDiff =
+    normalizedDiff === 'random' || !['easy', 'medium', 'hard'].includes(normalizedDiff);
+  const candidateDiffs = isRandomDiff
+    ? shuffleArray(['easy', 'medium', 'hard'])
+    : [normalizedDiff];
+
+  let selected = null;
+
+  // 1. Try active pools for each allowed difficulty (preferring unseen & not-recently-served words)
+  for (const diff of candidateDiffs) {
+    const pool = wordPools[diff];
+
+    if (pool.length < 10) {
+      replenishPool(diff);
+    }
+
+    let pickedIdx = pickRandomUnseenIndex(pool, excludeSet, recentSet);
+    if (pickedIdx === -1) {
+      // Wait for an API replenish so we serve brand-new words instead of repeating
+      await replenishPool(diff);
+      pickedIdx = pickRandomUnseenIndex(pool, excludeSet, recentSet);
+    }
+
+    if (pickedIdx !== -1) {
+      selected = pool[pickedIdx];
+      // Always remove the served word from the active pool so it cannot repeat
+      pool.splice(pickedIdx, 1);
+      if (pool.length < 10) {
+        replenishPool(diff);
+      }
+      break;
+    }
   }
 
-  let pool = wordPools[targetDiff];
-
-  // If pool is getting low, replenish asynchronously
-  if (pool.length < 8) {
-    replenishPool(targetDiff);
+  // 2. Fall back to seed words not in excludeSet (preferring ones not recently served)
+  if (!selected) {
+    for (const diff of candidateDiffs) {
+      const seedCandidates = SEED_WORDS.filter((w) => w.difficulty === diff);
+      const pickedIdx = pickRandomUnseenIndex(seedCandidates, excludeSet, recentSet);
+      if (pickedIdx !== -1) {
+        selected = seedCandidates[pickedIdx];
+        break;
+      }
+    }
   }
 
-  // If pool is empty, fall back to seed words for that difficulty
-  if (!pool || pool.length === 0) {
-    const fallbacks = SEED_WORDS.filter((w) => w.difficulty === targetDiff);
-    pool = fallbacks.length > 0 ? fallbacks : SEED_WORDS;
+  // 3. Only if EVERY word in the allowed difficulty(ies) has been seen, recycle least-recently-used
+  if (!selected) {
+    const fallbackPool = isRandomDiff
+      ? SEED_WORDS
+      : SEED_WORDS.filter((w) => w.difficulty === candidateDiffs[0]);
+    const pool = fallbackPool.length > 0 ? fallbackPool : SEED_WORDS;
+    selected = pickLeastRecentlyUsed(pool, orderedExclude, recentlyServedWords);
   }
 
-  // Pick a random word from the pool
-  const randomIndex = Math.floor(Math.random() * pool.length);
-  const selected = pool[randomIndex];
-
-  // Remove from active pool to avoid quick repeats
-  if (pool.length > 5) {
-    pool.splice(randomIndex, 1);
-  }
+  recordRecentlyServed(selected.answer);
 
   // Generate dynamic jumbled anagram
   const jumbled = jumbleWord(selected.answer);

@@ -18,11 +18,27 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
-// API: Get a random jumbled word (with optional difficulty: easy | medium | hard)
+// API: Get a random jumbled word (with optional difficulty and exclude list)
 app.get('/api/words/random', async (req, res) => {
   try {
-    const { difficulty } = req.query;
-    const word = await getRandomWord(difficulty);
+    const { difficulty, exclude } = req.query;
+    const excludeWords = typeof exclude === 'string' && exclude.trim()
+      ? exclude.split(',').map((w) => w.trim()).filter(Boolean)
+      : [];
+    const word = await getRandomWord(difficulty, excludeWords);
+    res.json(word);
+  } catch (err) {
+    console.error('Error getting random word:', err);
+    res.status(500).json({ error: 'Failed to retrieve word' });
+  }
+});
+
+// API: Get a random jumbled word with a JSON exclude list (preferred to avoid URL length limits)
+app.post('/api/words/random', async (req, res) => {
+  try {
+    const { difficulty, exclude } = req.body || {};
+    const excludeWords = Array.isArray(exclude) ? exclude : [];
+    const word = await getRandomWord(difficulty, excludeWords);
     res.json(word);
   } catch (err) {
     console.error('Error getting random word:', err);

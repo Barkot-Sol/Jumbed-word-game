@@ -20,6 +20,9 @@ const MODE_CONFIG = {
   }
 };
 
+const SEEN_WORDS_STORAGE_KEY = 'jumble_seen_words_v1';
+const MAX_SEEN_WORDS = 500;
+
 function SvgIcon({ children, size = 16, className = '' }) {
   return (
     <svg
@@ -336,7 +339,44 @@ function App() {
   const currentWordRef = useRef(null);
   const currentWordTriesRef = useRef(0);
   const currentWordNumberRef = useRef(1);
+  const seenWordsRef = useRef(null);
+  if (seenWordsRef.current === null) {
+    let initial = [];
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = sessionStorage.getItem(SEEN_WORDS_STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed)) {
+            initial = parsed
+              .filter((w) => typeof w === 'string' && w.trim())
+              .map((w) => w.trim().toLowerCase())
+              .slice(-MAX_SEEN_WORDS);
+          }
+        }
+      } catch {
+        // Ignore corrupt sessionStorage
+      }
+    }
+    seenWordsRef.current = initial;
+  }
   const lettersRef = useRef([]);
+
+  const recordSeenWord = useCallback((answer) => {
+    const clean = (answer || '').trim().toLowerCase();
+    if (!clean) return;
+    const filtered = seenWordsRef.current.filter((w) => w !== clean);
+    filtered.push(clean);
+    if (filtered.length > MAX_SEEN_WORDS) {
+      filtered.splice(0, filtered.length - MAX_SEEN_WORDS);
+    }
+    seenWordsRef.current = filtered;
+    try {
+      sessionStorage.setItem(SEEN_WORDS_STORAGE_KEY, JSON.stringify(filtered));
+    } catch {
+      // Ignore storage quota/availability errors
+    }
+  }, []);
   const lockedIndicesRef = useRef([]);
   const wordRandomLettersUsedRef = useRef(0);
 
@@ -625,9 +665,17 @@ function App() {
 
       const fetchStart = Date.now();
       try {
-        const res = await fetch(`/api/words/random?difficulty=${activeDifficulty}`);
+        const res = await fetch('/api/words/random', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            difficulty: activeDifficulty,
+            exclude: seenWordsRef.current
+          })
+        });
         if (!res.ok) throw new Error('Failed to load word');
         const data = await res.json();
+        recordSeenWord(data.answer);
         setCurrentWord(data);
         currentWordRef.current = data;
       } catch (err) {
@@ -646,6 +694,7 @@ function App() {
       endlessTimerOption,
       getEndlessInitialDuration,
       getActiveDuration,
+      recordSeenWord,
       updateLetters,
       updateLockedIndices,
       updateWordRandomLettersUsed
